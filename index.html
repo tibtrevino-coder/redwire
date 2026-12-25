@@ -994,9 +994,18 @@
       pulse: 0
     };
 
+    function getCanvasPoint(e) {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: ((e.clientX - rect.left) / (rect.width || 1)) * W,
+        y: ((e.clientY - rect.top) / (rect.height || 1)) * H
+      };
+    }
+
     function resize() {
-      W = Math.max(320, window.innerWidth);
-      H = Math.max(320, window.innerHeight);
+      const cr = canvas.getBoundingClientRect();
+      W = Math.max(320, Math.round(cr.width || window.innerWidth));
+      H = Math.max(320, Math.round(cr.height || window.innerHeight));
       DPR = Math.min(window.devicePixelRatio || 1, 2);
       canvas.width = Math.round(W * DPR);
       canvas.height = Math.round(H * DPR);
@@ -1246,7 +1255,7 @@
         }
       }
       return {
-        type: "keypad", title: "CIPHER PAD", hint: ruleBadge,
+        type: "keypad", title: "CIPHER PAD", hint: ruleBadge, reverse: mode === "reverse",
         displays, code, entered: [], lastPressDigit: 0, pressFlash: 0,
         solved: false, errFlash: 0, rect: { x: 0, y: 0, w: 0, h: 0 }
       };
@@ -1757,6 +1766,36 @@
        MODULE GEOMETRY HELPERS (GENEROUS HITBOXES ON DESKTOP + MOBILE!)
     ========================================================================= */
     const hitRect = (px, py, r, pad = 0) => px >= r.x - pad && px <= r.x + r.w + pad && py >= r.y - pad && py <= r.y + r.h + pad;
+    function pickRect(px, py, items, maxPad = 2) {
+      // 1. Exact interior hit ALWAYS wins — zero neighbor stealing!
+      for (let i = 0; i < items.length; i++) {
+        if (hitRect(px, py, items[i], 0)) return { item: items[i], idx: i };
+      }
+      // 2. If tap landed in the thin gutter between buttons, pick the single closest center within maxPad
+      let best = null, bestDist = Infinity;
+      for (let i = 0; i < items.length; i++) {
+        const r = items[i];
+        if (!hitRect(px, py, r, maxPad)) continue;
+        const d = Math.hypot(px - (r.x + r.w * 0.5), py - (r.y + r.h * 0.5));
+        if (d < bestDist) { bestDist = d; best = { item: r, idx: i }; }
+      }
+      return best;
+    }
+    function pickClosestWire(mod, px, py) {
+      const n = mod.wires.length;
+      const spacing = Math.max(16, (mod.rect.h - 68) / Math.max(1, n));
+      const maxDy = Math.min(20, spacing * 0.48);
+      let best = null, bestDy = Infinity;
+      for (const w of mod.wires) {
+        if (w.cut) continue;
+        const g = getWireGeometry(mod, w.idx);
+        const dy = Math.abs(py - g.y1);
+        if (px >= g.x1 - 18 && px <= g.x2 + 18 && dy <= maxDy && dy < bestDy) {
+          bestDy = dy; best = w;
+        }
+      }
+      return best;
+    }
     function segIntersect(ax, ay, bx, by, cx, cy, dx, dy) {
       const ccw = (p1x, p1y, p2x, p2y, p3x, p3y) => (p3y - p1y) * (p2x - p1x) > (p2y - p1y) * (p3x - p1x);
       return (ccw(ax, ay, cx, cy, dx, dy) !== ccw(bx, by, cx, cy, dx, dy)) && (ccw(ax, ay, bx, by, cx, cy) !== ccw(ax, ay, bx, by, dx, dy));
@@ -1781,12 +1820,12 @@
 
     function getKeypadLayout(mod) {
       const { x, y, w, h } = mod.rect;
-      const lcdH = 26, lcdY = y + 34;
-      const gridTop = lcdY + lcdH + 7;
-      const gridH = Math.max(66, y + h - gridTop - 9);
-      const gridW = Math.min(w - 22, gridH * 1.52);
+      const lcdH = Math.min(26, Math.max(20, h * 0.14)), lcdY = y + 32;
+      const gridTop = lcdY + lcdH + 6;
+      const gridH = Math.max(42, (y + h - 8) - gridTop);
+      const gridW = Math.min(w - 20, gridH * 1.56);
       const gridX = x + (w - gridW) * 0.5;
-      const gap = 5, kw = (gridW - gap * 2) / 3, kh = (gridH - gap * 2) / 3;
+      const gap = 6, kw = (gridW - gap * 2) / 3, kh = (gridH - gap * 2) / 3;
       const keys = [];
       for (let i = 0; i < 9; i++) keys.push({ digit: i + 1, x: gridX + (i % 3) * (kw + gap), y: gridTop + Math.floor(i / 3) * (kh + gap), w: kw, h: kh });
       return { lcdX: gridX, lcdY, lcdW: gridW, lcdH, keys };
@@ -1904,13 +1943,8 @@
       for (const mod of G.modules) {
         if (mod.solved || !hitRect(x, y, mod.rect)) continue;
         if (mod.type === "wires") {
-          for (const w of mod.wires) {
-            if (w.cut) continue;
-            const g = getWireGeometry(mod, w.idx);
-            if (x >= g.x1 - 18 && x <= g.x2 + 18 && Math.abs(y - g.y1) <= 22) {
-              G.hover = { mod, kind: "wire", idx: w.idx }; canvas.style.cursor = "pointer"; return;
-            }
-          }
+          const w = pickClosestWire(mod, x, y);
+          if (w) { G.hover = { mod, kind: "wire", idx: w.idx }; canvas.style.cursor = "pointer"; return; }
         } else if (mod.type === "gridlock") {
           const gl = getGridlockLayout(mod);
           const c = Math.floor((x - gl.gx) / gl.size), r = Math.floor((y - gl.gy) / gl.size);
@@ -1919,15 +1953,13 @@
           }
         } else if (mod.type === "keypad") {
           const kl = getKeypadLayout(mod);
-          for (const k of kl.keys) if (hitRect(x, y, k, 2)) {
-            G.hover = { mod, kind: "key", idx: k.digit }; canvas.style.cursor = "pointer"; return;
-          }
+          const hit = pickRect(x, y, kl.keys, 2);
+          if (hit) { G.hover = { mod, kind: "key", idx: hit.item.digit }; canvas.style.cursor = "pointer"; return; }
         } else if (mod.type === "switches") {
           const sl = getSwitchLayout(mod);
-          if (hitRect(x, y, sl.btnRect, 3)) { G.hover = { mod, kind: "commit", idx: 0 }; canvas.style.cursor = "pointer"; return; }
-          for (let i = 0; i < 4; i++) if (hitRect(x, y, sl.switches[i], 3)) {
-            G.hover = { mod, kind: "switch", idx: i }; canvas.style.cursor = "pointer"; return;
-          }
+          if (hitRect(x, y, sl.btnRect, 2)) { G.hover = { mod, kind: "commit", idx: 0 }; canvas.style.cursor = "pointer"; return; }
+          const hit = pickRect(x, y, sl.switches, 2);
+          if (hit) { G.hover = { mod, kind: "switch", idx: hit.idx }; canvas.style.cursor = "pointer"; return; }
         } else if (mod.type === "dial") {
           G.hover = { mod, kind: "dial", idx: 0 }; canvas.style.cursor = G.pointer.down ? "grabbing" : "grab"; return;
         } else if (mod.type === "patchbay") {
@@ -1945,26 +1977,38 @@
           }
         } else if (mod.type === "memory") {
           const ml = getMemoryLayout(mod);
-          for (const b of ml.btns) if (hitRect(x, y, b, 2)) {
-            G.hover = { mod, kind: "mem", idx: b.pos }; canvas.style.cursor = "pointer"; return;
-          }
+          const hit = pickRect(x, y, ml.btns, 2);
+          if (hit) { G.hover = { mod, kind: "mem", idx: hit.item.pos }; canvas.style.cursor = "pointer"; return; }
         } else if (mod.type === "valve") {
           const vl = getValveLayout(mod);
-          if (hitRect(x, y, vl.bleedBtn, 3)) { G.hover = { mod, kind: "valve", idx: -1 }; canvas.style.cursor = "pointer"; return; }
-          if (hitRect(x, y, vl.pumpBtn, 3))  { G.hover = { mod, kind: "valve", idx: 1 };  canvas.style.cursor = "pointer"; return; }
+          if (hitRect(x, y, vl.bleedBtn, 2)) { G.hover = { mod, kind: "valve", idx: -1 }; canvas.style.cursor = "pointer"; return; }
+          if (hitRect(x, y, vl.pumpBtn, 2))  { G.hover = { mod, kind: "valve", idx: 1 };  canvas.style.cursor = "pointer"; return; }
         } else if (mod.type === "morse") {
           const ml = getMorseLayout(mod);
-          for (let i = 0; i < ml.opts.length; i++) if (hitRect(x, y, ml.opts[i], 2)) {
-            G.hover = { mod, kind: "morse", idx: i }; canvas.style.cursor = "pointer"; return;
-          }
+          const hit = pickRect(x, y, ml.opts, 2);
+          if (hit) { G.hover = { mod, kind: "morse", idx: hit.idx }; canvas.style.cursor = "pointer"; return; }
         }
       }
       canvas.style.cursor = "default";
     }
 
     /* =========================================================================
-       DIRECT TACTILE INPUT (ZERO DEAD ZONES!)
+       DIRECT TACTILE INPUT (ZERO DEAD ZONES, EXACT 1:1 COORDINATES!)
     ========================================================================= */
+    function pressKeypadDigit(mod, digit, cx, cy) {
+      if (mod.solved) return;
+      mod.lastPressDigit = digit; mod.pressFlash = 1.0;
+      SFX.keypadBeep(digit);
+      if (digit === mod.code[mod.entered.length]) {
+        mod.entered.push(digit);
+        spawnRing(cx, cy, "#4ade80", 28);
+        if (mod.entered.length >= mod.code.length) markModuleSolved(mod);
+      } else {
+        mod.entered = [];
+        registerStrike(`WRONG PIN (HIT ${digit})`, mod);
+      }
+    }
+
     function tryCutWire(mod, w, hitX, hitY) {
       if (w.cut || mod.solved) return;
       w.cut = true; w.recoil = 1.0;
@@ -2012,9 +2056,8 @@
     canvas.addEventListener("pointerdown", (e) => {
       if (G.mode !== "PLAYING") return;
       SFX.init();
-      canvas.setPointerCapture(e.pointerId);
-      const rect = canvas.getBoundingClientRect();
-      const x = e.clientX - rect.left, y = e.clientY - rect.top;
+      try { canvas.setPointerCapture(e.pointerId); } catch {}
+      const { x, y } = getCanvasPoint(e);
       G.pointer.down = true; G.pointer.x = x; G.pointer.y = y; G.pointer.px = x; G.pointer.py = y;
       G.pointer.activeMod = null; G.pointer.dragType = null; G.pointer.dragIdx = -1;
       G.pointer.trail = [{ x, y, life: 1 }];
@@ -2040,13 +2083,8 @@
 
         if (mod.type === "wires") {
           G.pointer.dragType = "slice";
-          for (const w of mod.wires) {
-            if (w.cut) continue;
-            const g = getWireGeometry(mod, w.idx);
-            if (x >= g.x1 - 18 && x <= g.x2 + 18 && Math.abs(y - g.y1) <= 22) {
-              G.pointer.tapWire = { mod, w, x, y, moved: false }; break;
-            }
-          }
+          const w = pickClosestWire(mod, x, y);
+          if (w) G.pointer.tapWire = { mod, w, x, y, moved: false };
         } else if (mod.type === "gridlock") {
           const gl = getGridlockLayout(mod);
           const col = Math.floor((x - gl.gx) / gl.size), row = Math.floor((y - gl.gy) / gl.size);
@@ -2059,35 +2097,25 @@
           }
         } else if (mod.type === "keypad") {
           const kl = getKeypadLayout(mod);
-          for (const k of kl.keys) {
-            if (hitRect(x, y, k, 3)) {
-              mod.lastPressDigit = k.digit; mod.pressFlash = 1.0;
-              SFX.keypadBeep(k.digit);
-              if (k.digit === mod.code[mod.entered.length]) {
-                mod.entered.push(k.digit);
-                spawnRing(k.x + k.w * 0.5, k.y + k.h * 0.5, "#4ade80", 28);
-                if (mod.entered.length >= mod.code.length) markModuleSolved(mod);
-              } else {
-                mod.entered = [];
-                registerStrike("WRONG PIN", mod);
-              }
-              return;
-            }
+          const hit = pickRect(x, y, kl.keys, 2);
+          if (hit) {
+            const k = hit.item;
+            pressKeypadDigit(mod, k.digit, k.x + k.w * 0.5, k.y + k.h * 0.5);
+            return;
           }
         } else if (mod.type === "switches") {
           const sl = getSwitchLayout(mod);
-          if (hitRect(x, y, sl.btnRect, 4)) {
+          if (hitRect(x, y, sl.btnRect, 3)) {
             const val = (mod.states[0] ? 8 : 0) + (mod.states[1] ? 4 : 0) + (mod.states[2] ? 2 : 0) + (mod.states[3] ? 1 : 0);
             if (val === mod.target) markModuleSolved(mod);
             else registerStrike(`GOT ${val}, NEED ${mod.target}`, mod);
             return;
           }
-          for (let i = 0; i < 4; i++) {
-            if (hitRect(x, y, sl.switches[i], 4)) {
-              mod.states[i] = !mod.states[i];
-              SFX.switchSnap(mod.states[i]);
-              return;
-            }
+          const hit = pickRect(x, y, sl.switches, 2);
+          if (hit) {
+            mod.states[hit.idx] = !mod.states[hit.idx];
+            SFX.switchSnap(mod.states[hit.idx]);
+            return;
           }
         } else if (mod.type === "dial") {
           const dl = getDialLayout(mod);
@@ -2099,7 +2127,6 @@
           G.pointer.dialStartX = x; G.pointer.dialStartY = y;
         } else if (mod.type === "patchbay") {
           const pl = getPatchbayLayout(mod);
-          // Check LEFT jacks & labels
           for (let i = 0; i < pl.leftJacks.length; i++) {
             if (mod.plugged[i] === -1 && hitRect(x, y, pl.leftJacks[i].hit)) {
               if (mod.selectedSide === "R" && mod.selectedIdx >= 0) {
@@ -2113,7 +2140,6 @@
               return;
             }
           }
-          // Check RIGHT jacks & labels!
           for (let i = 0; i < pl.rightJacks.length; i++) {
             if (!mod.plugged.includes(i) && hitRect(x, y, pl.rightJacks[i].hit)) {
               if (mod.selectedSide === "L" && mod.selectedIdx >= 0) {
@@ -2138,40 +2164,40 @@
           if (lvlVal !== mod.levels[bestIdx]) { mod.levels[bestIdx] = lvlVal; SFX.dialDetent(650 + lvlVal * 150); }
         } else if (mod.type === "memory") {
           const ml = getMemoryLayout(mod);
-          for (const b of ml.btns) {
-            if (hitRect(x, y, b, 3)) {
-              SFX.keypadBeep(b.label);
-              if (b.pos === mod.targetPos) {
-                mod.history.push({ pos: b.pos, label: b.label });
-                mod.stage++;
-                spawnSparks(b.x + b.w * 0.5, b.y + b.h * 0.5, "#86efac", 14);
-                spawnRing(b.x + b.w * 0.5, b.y + b.h * 0.5, "#4ade80", 36);
-                if (mod.stage >= 3) markModuleSolved(mod);
-                else buildMemoryStage(mod, mod.stage);
-              } else {
-                mod.stage = 0; mod.history = [];
-                buildMemoryStage(mod, 0);
-                registerStrike("MEMORY RESET", mod);
-              }
-              return;
+          const hit = pickRect(x, y, ml.btns, 2);
+          if (hit) {
+            const b = hit.item;
+            SFX.keypadBeep(b.label);
+            if (b.pos === mod.targetPos) {
+              mod.history.push({ pos: b.pos, label: b.label });
+              mod.stage++;
+              spawnSparks(b.x + b.w * 0.5, b.y + b.h * 0.5, "#86efac", 14);
+              spawnRing(b.x + b.w * 0.5, b.y + b.h * 0.5, "#4ade80", 36);
+              if (mod.stage >= 3) markModuleSolved(mod);
+              else buildMemoryStage(mod, mod.stage);
+            } else {
+              mod.stage = 0; mod.history = [];
+              buildMemoryStage(mod, 0);
+              registerStrike(`MEMORY RESET (HIT ${b.label})`, mod);
             }
+            return;
           }
         } else if (mod.type === "valve") {
           const vl = getValveLayout(mod);
-          if (hitRect(x, y, vl.bleedBtn, 4)) {
+          if (hitRect(x, y, vl.bleedBtn, 3)) {
             G.pointer.dragType = "valve"; mod.action = -1; SFX.setSteam(true); SFX.switchSnap(true);
-          } else if (hitRect(x, y, vl.pumpBtn, 4)) {
+          } else if (hitRect(x, y, vl.pumpBtn, 3)) {
             G.pointer.dragType = "valve"; mod.action = 1; SFX.switchSnap(true);
           }
         } else if (mod.type === "morse") {
           const ml = getMorseLayout(mod);
-          for (const o of ml.opts) {
-            if (hitRect(x, y, o, 3)) {
-              SFX.keypadBeep(5);
-              if (o.code === mod.target) markModuleSolved(mod);
-              else registerStrike(`WRONG CODE (${o.code})`, mod);
-              return;
-            }
+          const hit = pickRect(x, y, ml.opts, 2);
+          if (hit) {
+            const o = hit.item;
+            SFX.keypadBeep(5);
+            if (o.code === mod.target) markModuleSolved(mod);
+            else registerStrike(`WRONG CODE (${o.code})`, mod);
+            return;
           }
         }
         return;
@@ -2179,8 +2205,7 @@
     });
 
     canvas.addEventListener("pointermove", (e) => {
-      const rect = canvas.getBoundingClientRect();
-      const x = e.clientX - rect.left, y = e.clientY - rect.top;
+      const { x, y } = getCanvasPoint(e);
       updateHover(x, y);
 
       if (!G.pointer.down || G.mode !== "PLAYING") return;
@@ -2440,13 +2465,15 @@
       ctx.fillStyle = "#07130d"; ctx.strokeStyle = mod.solved ? "#22c55e" : "#334155"; ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.roundRect(lcdX, lcdY, lcdW, lcdH, 3); ctx.fill(); ctx.stroke();
 
-      const stepW = lcdW / mod.displays.length, isExpr = mod.displays[0].length > 1;
+      const n = mod.displays.length, stepW = lcdW / n, isExpr = mod.displays[0].length > 1;
       mod.displays.forEach((txt, idx) => {
-        const entered = idx < mod.entered.length, isNext = idx === mod.entered.length && !mod.solved;
+        const enterIdx = mod.reverse ? (n - 1 - idx) : idx;
+        const entered = enterIdx < mod.entered.length;
+        const isNext = enterIdx === mod.entered.length && !mod.solved;
         ctx.font = `900 ${isExpr ? (lcdW < 150 ? 9.5 : 11.5) : 13.5}px ui-monospace, Menlo, monospace`;
         ctx.fillStyle = entered ? "#4ade80" : (isNext ? "#fde68a" : "rgba(148, 163, 184, 0.58)");
         ctx.textAlign = "center";
-        ctx.fillText(entered ? String(mod.entered[idx]) : txt, lcdX + stepW * (idx + 0.5), lcdY + lcdH * 0.7);
+        ctx.fillText(entered ? String(mod.entered[enterIdx]) : txt, lcdX + stepW * (idx + 0.5), lcdY + lcdH * 0.7);
       });
 
       keys.forEach((k) => {
@@ -3381,10 +3408,23 @@
       document.getElementById("icoOff").style.display = enabled ? "none" : "block";
     });
 
+    window.addEventListener("keydown", (e) => {
+      if (G.mode !== "PLAYING" || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key >= "1" && e.key <= "9") {
+        const mod = G.modules.find((m) => m.type === "keypad" && !m.solved);
+        if (!mod) return;
+        const digit = Number(e.key);
+        const kl = getKeypadLayout(mod);
+        const k = kl.keys[digit - 1];
+        if (k) pressKeypadDigit(mod, digit, k.x + k.w * 0.5, k.y + k.h * 0.5);
+      }
+    });
+
     buildLevel(1);
     renderHomeUI();
     resize();
     window.addEventListener("resize", resize);
+    if (window.visualViewport) window.visualViewport.addEventListener("resize", resize);
     requestAnimationFrame(frame);
   })();
   </script>
