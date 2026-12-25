@@ -1210,8 +1210,8 @@
       if (shortIdx >= 0) tiles[shortIdx].kind = "tee";
 
       const mod = {
-        type: "gridlock", title: "CONDUIT", hint: "TAP TILES",
-        tiles, inRow, outRow, shortIdx, outLit: false, shortHit: false,
+        type: "gridlock", title: "CONDUIT", hint: "IN → OUT",
+        tiles, inRow, outRow, shortIdx, outLit: false, shortHit: false, pendingSolve: 0,
         solved: false, errFlash: 0, rect: { x: 0, y: 0, w: 0, h: 0 }
       };
       for (let tries = 0; tries < 6; tries++) {
@@ -1280,12 +1280,12 @@
       const startFreq = (targetFreq + 0.35 + Math.random() * 0.28) % 1;
       const targetAmp = dual ? 0.32 + Math.random() * 0.56 : 0.72;
       const startAmp = dual ? (targetAmp > 0.6 ? 0.26 : 0.88) : 0.72;
-      const skinBonus = SAVE.equippedSkin === "emerald" ? 0.032 : 0;
+      const emerald = SAVE.equippedSkin === "emerald";
       return {
         type: "dial", title: "OSCILLOSCOPE", hint: dual ? "DRAG FREQ + AMP" : "MATCH WAVE",
         dual, value: startFreq, target: targetFreq, amp: startAmp, targetAmp,
-        tolFreq: Math.max(0.06, 0.085 - lvl * 0.004) + skinBonus,
-        tolAmp: Math.max(0.10, 0.14 - lvl * 0.005) + skinBonus,
+        tolFreq: 0.022 + (emerald ? 0.005 : 0),
+        tolAmp: 0.055 + (emerald ? 0.015 : 0),
         lockProg: 0, angleF: startFreq * Math.PI * 3, angleA: startAmp * Math.PI * 3,
         lastDetentF: Math.floor(startFreq * 28), lastDetentA: Math.floor(startAmp * 28),
         solved: false, errFlash: 0, rect: { x: 0, y: 0, w: 0, h: 0 }
@@ -2093,7 +2093,8 @@
             tile.rot = (tile.rot + 1) % 4;
             SFX.switchSnap(true);
             solveGridEnergy(mod);
-            if (mod.outLit && !mod.shortHit) markModuleSolved(mod);
+            if (mod.outLit && !mod.shortHit) mod.pendingSolve = 0.14;
+            else mod.pendingSolve = 0;
           }
         } else if (mod.type === "keypad") {
           const kl = getKeypadLayout(mod);
@@ -2227,17 +2228,17 @@
         }
       } else if (G.pointer.dragType === "dial") {
         if (Math.hypot(x - G.pointer.dialStartX, y - G.pointer.dialStartY) > 4) G.pointer.dialMoved = true;
-        // Supports BOTH horizontal AND vertical drag!
-        const delta = ((x - px) - (y - py) * 0.75) * 0.0044;
+        // Supports BOTH horizontal AND vertical drag with fine precision!
+        const delta = ((x - px) - (y - py) * 0.75) * 0.0026;
         if (G.pointer.dragIdx === 0) {
           mod.value = Math.max(0.02, Math.min(0.98, mod.value + delta));
           mod.angleF = mod.value * Math.PI * 3.5;
-          const det = Math.floor(mod.value * 28);
+          const det = Math.floor(mod.value * 36);
           if (det !== mod.lastDetentF) { mod.lastDetentF = det; SFX.dialDetent(Math.abs(mod.value - mod.target) <= mod.tolFreq ? 1520 : 840); }
         } else {
           mod.amp = Math.max(0.15, Math.min(0.98, mod.amp + delta));
           mod.angleA = mod.amp * Math.PI * 3.5;
-          const det = Math.floor(mod.amp * 24);
+          const det = Math.floor(mod.amp * 30);
           if (det !== mod.lastDetentA) { mod.lastDetentA = det; SFX.dialDetent(Math.abs(mod.amp - mod.targetAmp) <= mod.tolAmp ? 1520 : 840); }
         }
       } else if (G.pointer.dragType === "patch" && mod.draggingIdx >= 0) {
@@ -2265,10 +2266,10 @@
         if (G.pointer.dragType === "valve") {
           mod.action = 0; SFX.setSteam(false); SFX.switchSnap(false);
         } else if (G.pointer.dragType === "dial" && !G.pointer.dialMoved) {
-          // Tap left/right of dial center nudges it cleanly!
+          // Fine tap nudge left/right of dial center!
           const dl = getDialLayout(mod);
           const d = dl.dials[G.pointer.dragIdx];
-          const step = G.pointer.x >= d.cx ? 0.055 : -0.055;
+          const step = G.pointer.x >= d.cx ? 0.016 : -0.016;
           if (G.pointer.dragIdx === 0) { mod.value = Math.max(0.02, Math.min(0.98, mod.value + step)); mod.angleF = mod.value * Math.PI * 3.5; }
           else { mod.amp = Math.max(0.15, Math.min(0.98, mod.amp + step)); mod.angleA = mod.amp * Math.PI * 3.5; }
           SFX.dialDetent(1020);
@@ -2431,12 +2432,13 @@
           ctx.beginPath(); ctx.roundRect(tx + 2, ty + 2, size - 4, size - 4, 4); ctx.fill(); ctx.stroke();
 
           const cx = tx + size * 0.5, cy = ty + size * 0.5, half = size * 0.5 - 2;
-          const col = mod.solved ? "#4ade80" : (isShort && tile.lit ? "#ff5252" : (tile.lit ? "#fbbf24" : "#526274"));
+          const isPathGreen = tile.lit && (mod.solved || (mod.outLit && !mod.shortHit));
+          const col = isPathGreen ? "#4ade80" : (isShort && tile.lit ? "#ff5252" : (tile.lit ? "#fbbf24" : "#3b4754"));
           ctx.save();
           ctx.translate(cx, cy);
           ctx.rotate((tile.visualDeg * Math.PI) / 180);
           ctx.strokeStyle = col; ctx.lineWidth = Math.max(4, size * 0.14); ctx.lineCap = "round";
-          if (tile.lit || mod.solved) { ctx.shadowColor = col; ctx.shadowBlur = 8; }
+          if (tile.lit) { ctx.shadowColor = col; ctx.shadowBlur = 8; }
           ctx.beginPath();
           (BASE_PORTS[tile.kind] || []).forEach((d) => {
             const ex = d === 1 ? half : d === 3 ? -half : 0;
@@ -3063,8 +3065,16 @@
             mod.tiles.forEach((ti) => {
               const target = ti.rot * 90;
               let diff = ((target - ti.visualDeg) % 360 + 540) % 360 - 180;
-              ti.visualDeg += diff * Math.min(1, dt * 18);
+              ti.visualDeg += diff * Math.min(1, dt * 24);
+              if (Math.abs(diff) < 1.5) ti.visualDeg = target;
             });
+            if (!mod.solved && mod.pendingSolve > 0) {
+              mod.pendingSolve -= dt;
+              if (mod.pendingSolve <= 0 && mod.outLit && !mod.shortHit) {
+                mod.tiles.forEach((ti) => { ti.visualDeg = ti.rot * 90; });
+                markModuleSolved(mod);
+              }
+            }
           }
           if (mod.solved) return;
 
@@ -3072,8 +3082,18 @@
             mod.wires.forEach((w) => { if (w.recoil > 0) w.recoil = Math.max(0, w.recoil - dt * 3); });
           } else if (mod.type === "dial") {
             const aligned = Math.abs(mod.value - mod.target) <= mod.tolFreq && Math.abs(mod.amp - mod.targetAmp) <= mod.tolAmp;
-            if (aligned) { mod.lockProg = Math.min(1, mod.lockProg + dt / 0.52); if (mod.lockProg >= 1) markModuleSolved(mod); }
-            else mod.lockProg = Math.max(0, mod.lockProg - dt * 1.5);
+            if (aligned) {
+              // Gentle magnetic snap once already visually overlapping so locked wave sits 100% flush!
+              if (!G.pointer.down || G.pointer.activeMod !== mod) {
+                mod.value += (mod.target - mod.value) * Math.min(1, dt * 8);
+                mod.amp += (mod.targetAmp - mod.amp) * Math.min(1, dt * 8);
+              }
+              mod.lockProg = Math.min(1, mod.lockProg + dt / 0.55);
+              if (mod.lockProg >= 1) {
+                mod.value = mod.target; mod.amp = mod.targetAmp;
+                markModuleSolved(mod);
+              }
+            } else mod.lockProg = Math.max(0, mod.lockProg - dt * 1.8);
           } else if (mod.type === "breaker") {
             if (checkBreakerValid(mod)) { mod.lockProg = Math.min(1, mod.lockProg + dt / 0.5); if (mod.lockProg >= 1) markModuleSolved(mod); }
             else mod.lockProg = Math.max(0, mod.lockProg - dt * 2.5);
