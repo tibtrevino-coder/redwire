@@ -1,0 +1,10 @@
+{
+  "name": "REDWIRE",
+  "short_name": "REDWIRE",
+  "description": "5-level tactile hardware puzzle box with 10 interactive modules, live hints, permanent upgrades, skins, and unlockable trophies.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#07090c",
+  "theme_color": "#07090c"
+}

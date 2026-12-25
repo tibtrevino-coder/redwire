@@ -1,0 +1,3392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>REDWIRE</title>
+  <meta name="description" content="5-level tactile hardware puzzle box with 10 interactive modules, live hints, upgrades, skins, and unlockable trophies." />
+  <meta name="theme-color" content="#07090c" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%23101417'/%3E%3Cpath d='M5 22 Q16 6 27 22' fill='none' stroke='%23ef4444' stroke-width='3.5' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='14' r='3' fill='%23fbbf24'/%3E%3C/svg%3E" />
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #07090c;
+      --amber: #f59e0b;
+      --amber-hi: #fde68a;
+      --cyan: #38bdf8;
+      --red: #ef4444;
+      --green: #22c55e;
+      --green-hi: #86efac;
+      --ivory: #ece8de;
+      --muted: #8b95a1;
+      --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      background: var(--bg); color: var(--ivory); font-family: var(--font-sans);
+      touch-action: none;
+    }
+
+    #benchCanvas {
+      position: fixed; inset: 0; width: 100%; height: 100%; display: block;
+      touch-action: none;
+    }
+
+    /* =========================================================================
+       TOP UTILITY BAR (IN-GAME HINT, HOME, SFX)
+    ========================================================================= */
+    #topUtils {
+      position: fixed;
+      top: max(8px, env(safe-area-inset-top));
+      right: max(10px, env(safe-area-inset-right));
+      z-index: 65;
+      display: flex; align-items: center; gap: 6px;
+    }
+    .util-btn {
+      appearance: none; cursor: pointer;
+      height: 30px; padding: 0 10px;
+      background: #131920;
+      border: 1.2px solid rgba(255, 255, 255, 0.16);
+      color: var(--ivory);
+      font-family: var(--font-mono); font-size: 10.5px; font-weight: 800; letter-spacing: 0.08em;
+      border-radius: 4px;
+      display: inline-flex; align-items: center; gap: 5px;
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.55);
+      transition: border-color 0.12s, background 0.12s, transform 0.08s;
+    }
+    .util-btn:hover { border-color: var(--amber); background: #1a222b; }
+    .util-btn:active { transform: scale(0.95); }
+    .util-btn.hint-btn {
+      border-color: rgba(56, 189, 248, 0.55);
+      background: linear-gradient(180deg, #102a3b 0%, #0b1c28 100%);
+      color: #bae6fd;
+    }
+    .util-btn.hint-btn:hover { border-color: #7dd3fc; background: #14364c; }
+    .util-btn.hint-btn:disabled { opacity: 0.42; cursor: not-allowed; }
+    .util-btn.hidden { display: none; }
+
+    /* =========================================================================
+       INTERACTIVE HOME COMMAND BENCH (SKIN SHOWCASE, 5 LEVELS, SHOP & TROPHIES)
+    ========================================================================= */
+    #homeOverlay {
+      position: fixed; inset: 0; z-index: 50;
+      display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+      overflow-y: auto; overflow-x: hidden;
+      padding: max(12px, env(safe-area-inset-top)) 12px max(16px, env(safe-area-inset-bottom));
+      background: radial-gradient(circle at 50% 18%, rgba(28, 22, 16, 0.94) 0%, rgba(7, 9, 12, 0.97) 70%);
+      transition: transform 0.52s cubic-bezier(.68, -0.05, .22, 1), opacity 0.36s ease;
+    }
+    #homeOverlay.closed {
+      transform: translateY(-108%);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .home-shell {
+      width: min(100%, 760px);
+      margin: auto 0;
+      display: flex; flex-direction: column; gap: 11px;
+      padding: 14px 16px 16px;
+      background:
+        repeating-linear-gradient(0deg, rgba(255,255,255,0.015) 0 1px, transparent 1px 3px),
+        linear-gradient(170deg, #1b2129 0%, #0f1318 100%);
+      border: 2px solid #3c4855;
+      border-radius: 10px;
+      box-shadow: 0 26px 80px rgba(0, 0, 0, 0.92), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+      position: relative;
+    }
+    .home-shell::before {
+      content: ""; position: absolute; top: 0; left: 0; right: 0; height: 5px;
+      border-radius: 8px 8px 0 0;
+      background: repeating-linear-gradient(-45deg, #d97706 0 10px, #12161b 10px 20px);
+      opacity: 0.85;
+    }
+
+    /* Top bar inside Home: Currency + Shop/Trophies shortcuts */
+    .home-nav {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      flex-wrap: wrap; padding-top: 4px;
+    }
+    .volt-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 5px 11px; border-radius: 4px;
+      background: linear-gradient(180deg, #271f0e 0%, #171208 100%);
+      border: 1.5px solid #d97706;
+      font-family: var(--font-mono); font-size: 12px; font-weight: 900; color: #fde68a;
+      box-shadow: inset 0 1px 0 rgba(255,244,210,0.22);
+    }
+    .home-nav-btns { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .nav-chip {
+      appearance: none; cursor: pointer;
+      padding: 6px 10px; border-radius: 4px;
+      background: #141a21; border: 1.3px solid #3b4754; color: var(--ivory);
+      font-family: var(--font-mono); font-size: 10.5px; font-weight: 800; letter-spacing: 0.08em;
+      text-transform: uppercase;
+      display: inline-flex; align-items: center; gap: 5px;
+      transition: border-color 0.12s, background 0.12s, transform 0.08s;
+    }
+    .nav-chip:hover { border-color: var(--amber); background: #1d2630; }
+    .nav-chip:active { transform: scale(0.96); }
+    .nav-chip.accent { border-color: rgba(245, 158, 11, 0.58); color: var(--amber-hi); }
+    .nav-chip.trophy { border-color: rgba(34, 197, 94, 0.52); color: var(--green-hi); }
+
+    /* Brand Header */
+    .home-brand {
+      display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .brand-title {
+      font-family: var(--font-mono);
+      font-size: clamp(30px, 7vw, 48px);
+      font-weight: 900; line-height: 0.95; letter-spacing: 0.13em; margin: 0;
+      color: #ede7d8;
+      text-shadow: 0 2px 0 #090c0f, 0 6px 20px rgba(0, 0, 0, 0.65);
+    }
+    .brand-title span { color: #ef4444; text-shadow: 0 0 22px rgba(239, 68, 68, 0.48), 0 2px 0 #090c0f; }
+    .brand-meta {
+      font-family: var(--font-mono); font-size: 10.5px; font-weight: 800; letter-spacing: 0.1em;
+      color: #94a3b8; text-transform: uppercase;
+    }
+
+    /* Interactive Skin Hangar Showcase (Like living-rifts!) */
+    .hangar-box {
+      display: grid; grid-template-columns: 36px 1fr 36px; align-items: center; gap: 8px;
+      padding: 10px;
+      background: #0a0e13; border: 1.5px solid #2b3540; border-radius: 7px;
+      box-shadow: inset 0 4px 16px rgba(0,0,0,0.8);
+    }
+    .arrow-btn {
+      appearance: none; cursor: pointer;
+      width: 36px; height: 68px; border-radius: 5px;
+      background: linear-gradient(180deg, #222b35 0%, #141a21 100%);
+      border: 1.3px solid #3c4855; color: var(--ivory);
+      font-family: var(--font-mono); font-size: 16px; font-weight: 900;
+      transition: border-color 0.12s, background 0.12s, transform 0.08s;
+    }
+    .arrow-btn:hover { border-color: var(--amber); color: var(--amber-hi); }
+    .arrow-btn:active { transform: scale(0.94); }
+
+    .hangar-mid {
+      display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0;
+    }
+    #showcaseCanvas {
+      width: 100%; max-width: 440px; height: 112px; display: block;
+      border-radius: 5px; cursor: pointer;
+    }
+    .skin-info-row {
+      width: 100%; max-width: 440px;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    }
+    .skin-name {
+      font-family: var(--font-mono); font-size: 12px; font-weight: 900; letter-spacing: 0.1em; color: var(--ivory);
+    }
+    .skin-perk {
+      font-family: var(--font-mono); font-size: 10px; font-weight: 800; color: var(--amber-hi);
+      background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.35);
+      padding: 2px 7px; border-radius: 3px;
+    }
+    .skin-action-btn {
+      appearance: none; cursor: pointer;
+      padding: 4px 10px; border-radius: 3px; border: 1.2px solid var(--amber);
+      background: linear-gradient(180deg, #f59e0b 0%, #b45309 100%); color: #160c03;
+      font-family: var(--font-mono); font-size: 10px; font-weight: 900; letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    .skin-action-btn.equipped {
+      background: #143622; border-color: #22c55e; color: #86efac; cursor: default;
+    }
+    .skin-action-btn:disabled:not(.equipped) { opacity: 0.45; cursor: not-allowed; }
+
+    /* 5-Level Campaign Selector */
+    .section-label {
+      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 3px 10px;
+      font-family: var(--font-mono); font-size: 9.5px; font-weight: 800; letter-spacing: 0.12em;
+      color: #94a3b8; text-transform: uppercase; margin-bottom: -4px;
+    }
+    .level-grid {
+      display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px;
+    }
+    .lvl-card {
+      appearance: none; cursor: pointer; text-align: center;
+      padding: 8px 4px; border-radius: 5px;
+      background: linear-gradient(180deg, #1b222b 0%, #11161c 100%);
+      border: 1.5px solid #33404d; color: var(--ivory);
+      display: flex; flex-direction: column; align-items: center; gap: 3px;
+      transition: border-color 0.12s, transform 0.08s, background 0.12s;
+    }
+    .lvl-card:hover:not(:disabled) { border-color: var(--amber); transform: translateY(-1px); }
+    .lvl-card.selected {
+      border-color: #fbbf24;
+      background: linear-gradient(180deg, #2d2514 0%, #1a150b 100%);
+      box-shadow: 0 0 14px rgba(245, 158, 11, 0.25);
+    }
+    .lvl-card.cleared { border-color: rgba(34, 197, 94, 0.55); }
+    .lvl-card.cleared.selected { border-color: #4ade80; box-shadow: 0 0 14px rgba(34, 197, 94, 0.3); }
+    .lvl-card:disabled { opacity: 0.4; cursor: not-allowed; }
+    .lvl-num { font-family: var(--font-mono); font-size: 13px; font-weight: 900; color: var(--amber-hi); }
+    .lvl-name { font-family: var(--font-mono); font-size: 9px; font-weight: 800; letter-spacing: 0.06em; color: #cbd5e1; }
+    .lvl-mods { font-family: var(--font-mono); font-size: 8.5px; color: #8b95a1; }
+    .lvl-grade {
+      font-family: var(--font-mono); font-size: 9px; font-weight: 900;
+      padding: 1px 5px; border-radius: 2px; background: #0c1015; color: #4ade80;
+    }
+
+    /* Difficulty + Launch Row */
+    .launch-row {
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    }
+    .mode-plate {
+      display: inline-flex; align-items: center; gap: 3px;
+      background: #0a0e13; border: 1.5px solid #2e3740; border-radius: 5px; padding: 4px;
+    }
+    .mode-btn {
+      appearance: none; border: none; cursor: pointer;
+      padding: 9px 11px; border-radius: 3px;
+      font-family: var(--font-mono); font-size: 10.5px; font-weight: 800; letter-spacing: 0.08em;
+      background: transparent; color: #788491;
+    }
+    .mode-btn.active {
+      background: linear-gradient(180deg, #2d3742 0%, #1c232b 100%);
+      color: var(--amber-hi);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.14);
+    }
+    #btnLaunch {
+      flex: 1 1 200px; appearance: none; cursor: pointer;
+      padding: 13px 18px; border: 2px solid #ff8a80; border-radius: 5px;
+      background: linear-gradient(180deg, #dc2626 0%, #991b1b 70%, #7f1d1d 100%);
+      color: #fff8f6;
+      font-family: var(--font-mono); font-size: 15px; font-weight: 900; letter-spacing: 0.16em;
+      text-transform: uppercase;
+      box-shadow: 0 5px 0 #450a0a, 0 12px 28px rgba(220, 38, 38, 0.34), inset 0 2px 0 rgba(255, 220, 215, 0.36);
+      transition: transform 0.08s, box-shadow 0.08s, filter 0.12s;
+    }
+    #btnLaunch:hover { transform: translateY(-2px); filter: brightness(1.08); }
+    #btnLaunch:active { transform: translateY(3px); box-shadow: 0 2px 0 #450a0a; }
+
+    /* =========================================================================
+       MODALS: ARMORY UPGRADES, TROPHIES, LEVEL CLEAR & END SCREEN
+    ========================================================================= */
+    .drawer-ov {
+      position: fixed; inset: 0; z-index: 70;
+      display: flex; align-items: center; justify-content: center; padding: 14px;
+      background: rgba(4, 6, 9, 0.84);
+      opacity: 0; pointer-events: none; transition: opacity 0.2s ease;
+    }
+    .drawer-ov.open { opacity: 1; pointer-events: auto; }
+
+    .metal-panel {
+      position: relative; width: min(100%, 480px); max-height: 88vh; overflow-y: auto;
+      padding: 20px 18px;
+      background: linear-gradient(170deg, #1b222a 0%, #0e1217 100%);
+      border: 2px solid #3c4855; border-radius: 8px;
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.92), inset 0 1px 0 rgba(255,255,255,0.1);
+      text-align: center;
+    }
+    .metal-panel.boom { border-color: rgba(239, 68, 68, 0.78); }
+    .metal-panel.ok { border-color: rgba(34, 197, 94, 0.78); }
+
+    .modal-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      margin-bottom: 12px; text-align: left;
+    }
+    .close-x {
+      appearance: none; cursor: pointer;
+      width: 30px; height: 30px; border-radius: 4px;
+      background: #141a21; border: 1.2px solid #3b4754; color: #cbd5e1;
+      font-family: var(--font-mono); font-size: 14px; font-weight: 900;
+    }
+    .close-x:hover { border-color: var(--amber); color: #fff; }
+
+    .panel-tag {
+      font-family: var(--font-mono); font-size: 10px; font-weight: 800;
+      letter-spacing: 0.16em; color: var(--amber); text-transform: uppercase; margin-bottom: 3px;
+    }
+    .panel-h2 {
+      font-family: var(--font-mono); font-size: clamp(22px, 5.5vw, 34px);
+      font-weight: 900; letter-spacing: 0.08em; margin: 0; color: var(--ivory);
+    }
+    .panel-sub {
+      font-family: var(--font-mono); font-size: 11px; color: var(--muted);
+      letter-spacing: 0.08em; text-transform: uppercase; margin: 4px 0 14px;
+    }
+
+    .upgrade-list { display: flex; flex-direction: column; gap: 8px; text-align: left; }
+    .upg-card {
+      padding: 11px 12px; border-radius: 5px;
+      background: linear-gradient(180deg, #1f2730 0%, #13181e 100%);
+      border: 1.3px solid #394552;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .upg-card strong { font-family: var(--font-mono); font-size: 12px; color: var(--amber-hi); display: block; }
+    .upg-card small { font-size: 11.5px; color: #cbd5e1; display: block; margin-top: 2px; }
+    .upg-pips { display: flex; gap: 4px; margin-top: 5px; }
+    .upg-pip { width: 16px; height: 5px; border-radius: 1px; background: #26313d; }
+    .upg-pip.on { background: #22c55e; box-shadow: 0 0 6px rgba(34, 197, 94, 0.6); }
+    .buy-btn {
+      appearance: none; cursor: pointer;
+      padding: 7px 11px; border-radius: 4px; border: 1.2px solid #fde68a;
+      background: linear-gradient(180deg, #f59e0b 0%, #b45309 100%); color: #160c03;
+      font-family: var(--font-mono); font-size: 11px; font-weight: 900; white-space: nowrap;
+    }
+    .buy-btn:disabled { opacity: 0.4; cursor: not-allowed; border-color: #475569; background: #1c242d; color: #94a3b8; }
+    .buy-btn.maxed { background: #143622; border-color: #22c55e; color: #86efac; opacity: 1; }
+
+    .trophy-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; text-align: left; }
+    .trophy-card {
+      padding: 10px; border-radius: 5px;
+      background: #10151b; border: 1.3px solid #2b3540;
+    }
+    .trophy-card.unlocked {
+      background: linear-gradient(180deg, #19291f 0%, #101914 100%);
+      border-color: rgba(34, 197, 94, 0.6);
+    }
+    .trophy-card strong { font-family: var(--font-mono); font-size: 11px; color: var(--ivory); display: block; }
+    .trophy-card.unlocked strong { color: #86efac; }
+    .trophy-card span { font-size: 10.5px; color: #94a3b8; display: block; margin-top: 2px; }
+    .trophy-reward { font-family: var(--font-mono); font-size: 9.5px; font-weight: 800; color: var(--amber-hi); margin-top: 5px; }
+
+    /* Kinetic Stamp Banner & Hint Banner */
+    #stampBanner {
+      position: fixed; inset: 0; z-index: 40;
+      display: flex; align-items: center; justify-content: center;
+      pointer-events: none; opacity: 0; transition: opacity 0.14s ease;
+    }
+    #stampBanner.show { opacity: 1; }
+    #stampBar {
+      width: 100%; padding: 11px 18px; text-align: center;
+      background: linear-gradient(90deg, transparent 0%, rgba(10, 13, 16, 0.94) 16%, rgba(10, 13, 16, 0.94) 84%, transparent 100%);
+      border-top: 2px solid var(--amber); border-bottom: 2px solid rgba(245, 158, 11, 0.65);
+    }
+    #stampBar.ok { border-color: var(--green); }
+    #stampBar.bad { border-color: var(--red); }
+    #stampTitle { font-family: var(--font-mono); font-size: clamp(22px, 5vw, 38px); font-weight: 900; letter-spacing: 0.12em; color: var(--ivory); }
+    #stampBar.ok #stampTitle { color: var(--green-hi); }
+    #stampBar.bad #stampTitle { color: #ff7373; }
+    #stampSub { font-family: var(--font-mono); font-size: 11px; font-weight: 800; letter-spacing: 0.14em; color: var(--amber-hi); margin-top: 2px; }
+
+    #hintToast {
+      position: fixed; bottom: max(12px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%) translateY(20px);
+      z-index: 80; pointer-events: none; opacity: 0; transition: opacity 0.18s, transform 0.18s;
+      max-width: min(92vw, 520px); padding: 9px 14px; border-radius: 5px;
+      background: #091d29; border: 1.5px solid #38bdf8;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.85), 0 0 16px rgba(56, 189, 248, 0.3);
+      font-family: var(--font-mono); font-size: 11.5px; font-weight: 800; letter-spacing: 0.06em; color: #e0f2fe;
+      text-align: center;
+    }
+    #hintToast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    .end-row { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 6px 0; }
+    .rank-box {
+      width: 50px; height: 50px; display: grid; place-items: center;
+      font-family: var(--font-mono); font-size: 28px; font-weight: 900; color: var(--amber-hi);
+      background: #10161c; border: 2px solid var(--amber); border-radius: 5px;
+    }
+    .end-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0 14px; }
+    .end-stat { padding: 9px 6px; background: #0b0f14; border: 1px solid #2a333d; border-radius: 4px; }
+    .end-stat .n { font-family: var(--font-mono); font-size: 19px; font-weight: 900; color: var(--ivory); }
+    .end-stat .n.gold { color: #fde68a; }
+    .end-stat .l { font-family: var(--font-mono); font-size: 9px; letter-spacing: 0.08em; color: var(--muted); text-transform: uppercase; margin-top: 2px; }
+
+    .end-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .btn-primary {
+      flex: 1.5 1 130px; appearance: none; cursor: pointer;
+      padding: 12px 14px; border-radius: 4px; border: 1.5px solid #fde68a;
+      background: linear-gradient(180deg, #f59e0b 0%, #b45309 100%); color: #160c03;
+      font-family: var(--font-mono); font-size: 13px; font-weight: 900; letter-spacing: 0.12em; text-transform: uppercase;
+      box-shadow: 0 4px 0 #662d04;
+    }
+    .btn-primary.green {
+      border-color: #86efac; background: linear-gradient(180deg, #22c55e 0%, #15803d 100%); color: #052e16;
+      box-shadow: 0 4px 0 #0a361b;
+    }
+    .btn-primary:active { transform: translateY(3px); box-shadow: 0 1px 0 #442204; }
+    .btn-secondary {
+      flex: 1 1 90px; appearance: none; cursor: pointer;
+      padding: 12px 10px; border-radius: 4px; border: 1.4px solid #475569;
+      background: #172029; color: var(--ivory);
+      font-family: var(--font-mono); font-size: 11.5px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase;
+    }
+    .btn-secondary:hover { border-color: var(--amber); }
+
+    @media (max-width: 520px) {
+      .home-shell { padding: 12px 11px 13px; gap: 9px; }
+      .level-grid { gap: 4px; }
+      .lvl-card { padding: 6px 2px; }
+      .lvl-name { font-size: 8px; }
+      #showcaseCanvas { height: 96px; }
+      .trophy-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="benchCanvas"></canvas>
+
+  <!-- TOP CORNER TOOLS (ALWAYS ACCESSIBLE!) -->
+  <div id="topUtils">
+    <button id="btnHint" class="util-btn hint-btn hidden" type="button" aria-label="Use Hint">
+      <span>HINT</span><span id="hintCountBadge">(2)</span>
+    </button>
+    <button id="btnMenuTop" class="util-btn hidden" type="button" aria-label="Open Menu">MENU</button>
+    <button id="btnSound" class="util-btn" type="button" aria-pressed="true" aria-label="Toggle Sound">
+      <svg id="icoOn" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2.5 6v4h3l3.5 3V3L5.5 6h-3z"/><path d="M11.5 5.2a4 4 0 0 1 0 5.6M13.5 3.3a6.5 6.5 0 0 1 0 9.4"/></svg>
+      <svg id="icoOff" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" style="display:none"><path d="M2.5 6v4h3l3.5 3V3L5.5 6h-3z"/><path d="M11.2 5.5l3.3 5M14.5 5.5l-3.3 5"/></svg>
+      <span>SFX</span>
+    </button>
+  </div>
+
+  <!-- INTERACTIVE COMMAND BENCH HOME SCREEN -->
+  <div id="homeOverlay">
+    <div class="home-shell">
+      <div class="home-nav">
+        <div class="volt-pill">⚡ <span id="homeVolts">0</span> VOLTS</div>
+        <div class="home-nav-btns">
+          <button id="btnOpenUpgrades" class="nav-chip accent" type="button">⚡ UPGRADES</button>
+          <button id="btnOpenTrophies" class="nav-chip trophy" type="button">★ TROPHIES <span id="trophyCountBadge">0/8</span></button>
+        </div>
+      </div>
+
+      <div class="home-brand">
+        <h1 class="brand-title"><span>RED</span>WIRE</h1>
+        <span id="homeBestMeta" class="brand-meta">BEST SCORE: 0 | 0/5 LEVELS</span>
+      </div>
+
+      <!-- INTERACTIVE SKIN SHOWCASE (CLICK / DRAG THE LIVE CASE PREVIEW!) -->
+      <div class="hangar-box">
+        <button id="btnPrevSkin" class="arrow-btn" type="button" aria-label="Previous Skin">◄</button>
+        <div class="hangar-mid">
+          <canvas id="showcaseCanvas" title="Click or drag the live case to test circuits!"></canvas>
+          <div class="skin-info-row">
+            <div>
+              <span id="skinNameLabel" class="skin-name">MIL-SPEC STEEL</span>
+              <span id="skinPerkLabel" class="skin-perk">STANDARD ISSUE</span>
+            </div>
+            <button id="btnSkinAction" class="skin-action-btn equipped" type="button">EQUIPPED</button>
+          </div>
+        </div>
+        <button id="btnNextSkin" class="arrow-btn" type="button" aria-label="Next Skin">►</button>
+      </div>
+
+      <!-- 5-LEVEL CAMPAIGN SELECTOR -->
+      <div class="section-label">
+        <span>5-LEVEL CAMPAIGN</span>
+        <span id="levelDescPreview">LVL 1: WIRES + CONDUIT</span>
+      </div>
+      <div id="levelGrid" class="level-grid"></div>
+
+      <!-- DIFFICULTY + OPEN CASE -->
+      <div class="launch-row">
+        <div class="mode-plate" role="group" aria-label="Difficulty">
+          <button class="mode-btn active" data-diff="standard" type="button">STANDARD</button>
+          <button class="mode-btn" data-diff="expert" type="button">EXPERT</button>
+          <button class="mode-btn" data-diff="onelife" type="button">1-LIFE</button>
+        </div>
+        <button id="btnLaunch" type="button">START LEVEL 1</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ARMORY UPGRADES MODAL -->
+  <div id="ovUpgrades" class="drawer-ov">
+    <div class="metal-panel">
+      <div class="modal-head">
+        <div>
+          <div class="panel-tag">PERMANENT GEAR</div>
+          <h2 class="panel-h2" style="font-size:22px;">ARMORY UPGRADES</h2>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span class="volt-pill" style="padding:4px 9px;font-size:11px;">⚡ <span id="shopVolts">0</span></span>
+          <button id="btnCloseUpgrades" class="close-x" type="button">✕</button>
+        </div>
+      </div>
+      <div id="upgradeList" class="upgrade-list"></div>
+    </div>
+  </div>
+
+  <!-- TROPHIES & UNLOCKABLES MODAL -->
+  <div id="ovTrophies" class="drawer-ov">
+    <div class="metal-panel ok">
+      <div class="modal-head">
+        <div>
+          <div class="panel-tag">MEDALS &amp; REWARDS</div>
+          <h2 class="panel-h2" style="font-size:22px;">TROPHY CASE</h2>
+        </div>
+        <button id="btnCloseTrophies" class="close-x" type="button">✕</button>
+      </div>
+      <div id="trophyGrid" class="trophy-grid"></div>
+    </div>
+  </div>
+
+  <!-- KINETIC STAMP BANNER -->
+  <div id="stampBanner">
+    <div id="stampBar">
+      <div id="stampTitle">LEVEL 01</div>
+      <div id="stampSub">2 MODULES</div>
+    </div>
+  </div>
+
+  <!-- LIVE HINT TOAST -->
+  <div id="hintToast">SCANNING...</div>
+
+  <!-- LEVEL CLEAR / GAME OVER MODAL -->
+  <div id="ovEnd" class="drawer-ov">
+    <div id="endPanel" class="metal-panel ok">
+      <div id="endTag" class="panel-tag">LEVEL 01 | STANDARD</div>
+      <div class="end-row">
+        <div id="endRank" class="rank-box">S</div>
+        <h2 id="endTitle" class="panel-h2">LEVEL CLEAR!</h2>
+      </div>
+      <p id="endReason" class="panel-sub">ALL MODULES DISARMED</p>
+
+      <div class="end-stats">
+        <div class="end-stat"><div id="stVolts" class="n gold">+0⚡</div><div class="l">Volts Earned</div></div>
+        <div class="end-stat"><div id="stTime" class="n">0.0s</div><div class="l">Time Left</div></div>
+        <div class="end-stat"><div id="stPts" class="n">0</div><div class="l">Score</div></div>
+      </div>
+
+      <div class="end-actions">
+        <button id="btnEndPrimary" class="btn-primary green" type="button">NEXT LEVEL →</button>
+        <button id="btnEndShop" class="btn-secondary" type="button">UPGRADES</button>
+        <button id="btnEndHome" class="btn-secondary" type="button">MENU</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  (() => {
+    "use strict";
+
+    /* =========================================================================
+       PERSISTENT SAVE, 6 CASE SKINS, 5 PERMANENT UPGRADES, 8 TROPHIES, 5 LEVELS
+    ========================================================================= */
+    const SKINS = [
+      {
+        id: "steel", name: "MIL-SPEC STEEL", cost: 0, perk: "STANDARD ISSUE",
+        chassisBase: "#161b20", headerTop: "#1f2730", headerBot: "#101419",
+        trim: "#f59e0b", led: "#ff5533", wave: "#4ade80", spark: "#fde68a"
+      },
+      {
+        id: "hazmat", name: "HAZMAT AMBER", cost: 75, perk: "+6s START CLOCK",
+        chassisBase: "#1c1810", headerTop: "#2b2210", headerBot: "#151109",
+        trim: "#fbbf24", led: "#ff9500", wave: "#facc15", spark: "#fbbf24"
+      },
+      {
+        id: "cobalt", name: "CYBER COBALT", cost: 140, perk: "+1 FREE HINT",
+        chassisBase: "#0f1726", headerTop: "#17253d", headerBot: "#0b111d",
+        trim: "#38bdf8", led: "#38bdf8", wave: "#22d3ee", spark: "#7dd3fc"
+      },
+      {
+        id: "crimson", name: "CRIMSON CARBON", cost: 220, perk: "+25% VOLTS EARNED",
+        chassisBase: "#1a1013", headerTop: "#2b141a", headerBot: "#140b0e",
+        trim: "#f43f5e", led: "#ff385c", wave: "#fb7185", spark: "#fda4af"
+      },
+      {
+        id: "emerald", name: "PHOSPHOR LAB", cost: 300, perk: "WIDER LOCK ZONES",
+        chassisBase: "#0e1a15", headerTop: "#152b22", headerBot: "#09130f",
+        trim: "#22c55e", led: "#4ade80", wave: "#86efac", spark: "#86efac"
+      },
+      {
+        id: "gold", name: "GOLD BLACKBOX", cost: 450, perk: "+1 FUSE & +10s",
+        chassisBase: "#14120d", headerTop: "#292212", headerBot: "#100e09",
+        trim: "#eab308", led: "#facc15", wave: "#fde047", spark: "#fef08a"
+      }
+    ];
+
+    const UPGRADES = [
+      { id: "clock", name: "CAPACITOR BANK", max: 3, costs: [60, 130, 220], desc: "+10s starting clock per tier." },
+      { id: "hints", name: "SIGNAL SCANNER", max: 3, costs: [50, 110, 190], desc: "+1 extra Hint charge per level." },
+      { id: "fuses", name: "TITANIUM FUSES", max: 2, costs: [90, 200],      desc: "+1 max fuse before boom (Standard/Expert)." },
+      { id: "cryo",  name: "CRYO COOLANT",   max: 3, costs: [65, 140, 230], desc: "Slower core heat + bigger vent time boost." },
+      { id: "volts", name: "VOLT HARVESTER", max: 3, costs: [80, 160, 260], desc: "+25% Volts earned per tier." }
+    ];
+
+    const TROPHIES = [
+      { id: "first_clear", name: "FIRST DISARM",  desc: "Clear Level 1.",                    reward: 40 },
+      { id: "flawless",    name: "CLEAN HANDS",   desc: "Clear any level with 0 strikes.",   reward: 60 },
+      { id: "no_hints",    name: "PURE LOGIC",    desc: "Clear Level 2+ without any hints.", reward: 75 },
+      { id: "speedster",   name: "QUICK DRAW",    desc: "Finish a level with 35s+ left.",    reward: 70 },
+      { id: "level3",      name: "SIGNAL TECH",   desc: "Clear Level 3 (Morse + Rails).",    reward: 90 },
+      { id: "boss_win",    name: "BLACKBOX HERO", desc: "Beat Level 5 Boss Case.",           reward: 180 },
+      { id: "skin_fan",    name: "CUSTOM RIG",    desc: "Unlock any alternate Case Skin.",   reward: 50 },
+      { id: "expert_win",  name: "EXPERT GRADE",  desc: "Clear any level on EXPERT or 1-LIFE.", reward: 100 }
+    ];
+
+    const LEVELS = [
+      { num: 1, name: "WARM-UP",   baseTime: 70, overheat: 999, voltBonus: 45,  modules: ["wires", "gridlock"],                       summary: "WIRES + CONDUIT" },
+      { num: 2, name: "DECODER",   baseTime: 78, overheat: 22,  voltBonus: 65,  modules: ["keypad", "switches", "patchbay"],          summary: "CIPHER + BINARY + PATCHBAY" },
+      { num: 3, name: "LIVE WIRE", baseTime: 86, overheat: 19,  voltBonus: 85,  modules: ["breaker", "morse", "dial"],                summary: "RAILS + MORSE + DUAL SCOPE" },
+      { num: 4, name: "PRESSURE",  baseTime: 96, overheat: 16,  voltBonus: 110, modules: ["memory", "valve", "wires", "patchbay"],    summary: "MEMORY + VALVE + WIRES + PATCH" },
+      { num: 5, name: "BLACKBOX",  baseTime: 105, overheat: 14, voltBonus: 160, modules: ["gridlock", "morse", "switches", "keypad"], summary: "BOSS: 4 ELITE PUZZLES (2x ⚡)" }
+    ];
+
+    const DIFFS = {
+      standard: { label: "STANDARD", strikes: 3, timeMult: 1.0,  scoreMult: 1.0,  voltMult: 1.0 },
+      expert:   { label: "EXPERT",   strikes: 3, timeMult: 0.84, scoreMult: 1.35, voltMult: 1.35 },
+      onelife:  { label: "1-LIFE",   strikes: 1, timeMult: 0.90, scoreMult: 1.65, voltMult: 1.6 }
+    };
+
+    const SAVE_KEY = "redwire_v4_save";
+    function loadSave() {
+      const def = {
+        volts: 40, // Small starter stash so shop feels inviting fast
+        bestScore: 0,
+        unlockedLevel: 1,
+        levelGrades: {}, // { "1": "S", ... }
+        ownedSkins: ["steel"],
+        equippedSkin: "steel",
+        upgrades: { clock: 0, hints: 0, fuses: 0, cryo: 0, volts: 0 },
+        trophies: []
+      };
+      try {
+        const raw = localStorage.getItem(SAVE_KEY);
+        if (!raw) return def;
+        const parsed = JSON.parse(raw);
+        return {
+          ...def, ...parsed,
+          upgrades: { ...def.upgrades, ...(parsed.upgrades || {}) },
+          levelGrades: { ...(parsed.levelGrades || {}) },
+          ownedSkins: Array.isArray(parsed.ownedSkins) && parsed.ownedSkins.length ? parsed.ownedSkins : ["steel"],
+          trophies: Array.isArray(parsed.trophies) ? parsed.trophies : []
+        };
+      } catch { return def; }
+    }
+    const SAVE = loadSave();
+    function persistSave() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(SAVE)); } catch {} }
+
+    function getSkin(id = SAVE.equippedSkin) {
+      return SKINS.find((s) => s.id === id) || SKINS[0];
+    }
+
+    function unlockTrophy(id) {
+      if (SAVE.trophies.includes(id)) return false;
+      const tr = TROPHIES.find((t) => t.id === id);
+      if (!tr) return false;
+      SAVE.trophies.push(id);
+      SAVE.volts += tr.reward;
+      persistSave();
+      showHintToast(`★ TROPHY UNLOCKED: ${tr.name} (+${tr.reward}⚡)`, 2600);
+      return true;
+    }
+
+    /* =========================================================================
+       MECHANICAL FOLEY & CELEBRATION AUDIO ENGINE
+    ========================================================================= */
+    const SFX = (() => {
+      let ctx = null, on = true, steamNode = null, steamGain = null, alarmTick = 0;
+
+      function init() {
+        if (!on) return null;
+        if (!ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return null;
+          ctx = new AC();
+        }
+        if (ctx.state === "suspended") ctx.resume().catch(() => {});
+        return ctx;
+      }
+
+      function toggle() { on = !on; if (!on) setSteam(false); return on; }
+
+      function latchOpen() {
+        const c = init(); if (!c) return;
+        const t = c.currentTime;
+        [0, 0.08].forEach((off, i) => {
+          const o = c.createOscillator(), g = c.createGain();
+          o.type = "triangle";
+          o.frequency.setValueAtTime(i === 0 ? 440 : 290, t + off);
+          o.frequency.exponentialRampToValueAtTime(55, t + off + 0.11);
+          g.gain.setValueAtTime(0.24, t + off);
+          g.gain.exponentialRampToValueAtTime(0.001, t + off + 0.13);
+          o.connect(g); g.connect(c.destination); o.start(t + off); o.stop(t + off + 0.14);
+        });
+      }
+
+      function tickClock(urgent = false) {
+        const c = init(); if (!c) return;
+        const t = c.currentTime;
+        const o = c.createOscillator(), g = c.createGain();
+        o.type = urgent ? "square" : "triangle";
+        o.frequency.setValueAtTime(urgent ? 1380 : 900, t);
+        o.frequency.exponentialRampToValueAtTime(urgent ? 640 : 420, t + 0.022);
+        g.gain.setValueAtTime(urgent ? 0.065 : 0.025, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.026);
+        o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + 0.03);
+      }
+
+      function wireSnip(good = true) {
+        const c = init(); if (!c) return;
+        const t = c.currentTime;
+        const o = c.createOscillator(), g = c.createGain();
+        o.type = "sawtooth"; o.frequency.setValueAtTime(2600, t); o.frequency.exponentialRampToValueAtTime(340, t + 0.055);
+        g.gain.setValueAtTime(0.18, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
+        o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + 0.065);
+
+        const len = Math.floor(c.sampleRate * 0.14);
+        const buf = c.createBuffer(1, len, c.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (c.sampleRate * 0.035));
+        const s = c.createBufferSource(); s.buffer = buf;
+        const f = c.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = good ? 2200 : 850;
+        const sg = c.createGain(); sg.gain.value = good ? 0.15 : 0.36;
+        s.connect(f); f.connect(sg); sg.connect(c.destination); s.start(t);
+      }
+
+      function dialDetent(freq = 900) {
+        const c = init(); if (!c) return;
+        const t = c.currentTime;
+        const o = c.createOscillator(), g = c.createGain();
+        o.type = "triangle"; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(freq * 0.48, t + 0.018);
+        g.gain.setValueAtTime(0.06, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.022);
+        o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + 0.025);
+      }
+
+      function plugClunk(good = true) {
+        const c = init(); if (!c) return;
+        const t = c.currentTime;
+        const o = c.createOscillator(), g = c.createGain();
+        o.type = "triangle";
+        o.frequency.setValueAtTime(good ? 640 : 210, t);
+        o.frequency.exponentialRampToValueAtTime(good ? 180 : 75, t + 0.075);
+        g.gain.setValueAtTime(0.22, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.085);
+        o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + 0.09);
+      }
+
+      function keypadBeep(digit) {
+        const c = init(); if (!c) return;
+        const t = c.currentTime;
+        const rows = [697, 770, 852], cols = [1209, 1336, 1477];
+        const idx = Math.max(0, Math.min(8, digit - 1));
+        [rows[Math.floor(idx / 3)], cols[idx % 3]].forEach((f) => {
+          const o = c.createOscillator(), g = c.createGain();
+          o.type = "sine"; o.frequency.value = f;
+          g.gain.setValueAtTime(0.075, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.085);
+          o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + 0.09);
+        });
+      }
+
+      function switchSnap(up = true) {
+        const c = init(); if (!c) return;
+        const t = c.currentTime;
+        const o = c.createOscillator(), g = c.createGain();
+        o.type = "square"; o.frequency.setValueAtTime(up ? 1560 : 940, t); o.frequency.exponentialRampToValueAtTime(up ? 580 : 300, t + 0.032);
+        g.gain.setValueAtTime(0.11, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.036);
+        o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + 0.04);
+      }
+
+      function hintPing() {
+        const c = init(); if (!c) return;
+        const t = c.currentTime;
+        [880, 1318.5].forEach((freq, i) => {
+          const o = c.createOscillator(), g = c.createGain();
+          o.type = "sine"; o.frequency.value = freq;
+          g.gain.setValueAtTime(0.001, t + i * 0.06);
+          g.gain.linearRampToValueAtTime(0.12, t + i * 0.06 + 0.01);
+          g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.06 + 0.25);
+          o.connect(g); g.connect(c.destination); o.start(t + i * 0.06); o.stop(t + i * 0.06 + 0.26);
+        });
+      }
+
+      function setSteam(active) {
+        if (!active) {
+          if (steamGain && ctx) {
+            try { steamGain.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.04); steamNode.stop(ctx.currentTime + 0.09); } catch {}
+          }
+          steamNode = null; steamGain = null;
+          return;
+        }
+        const c = init(); if (!c || steamNode) return;
+        const len = c.sampleRate * 1.5;
+        const buf = c.createBuffer(1, len, c.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+        const s = c.createBufferSource(); s.buffer = buf; s.loop = true;
+        const f = c.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = 2600; f.Q.value = 0.8;
+        const g = c.createGain();
+        g.gain.setValueAtTime(0.001, c.currentTime); g.gain.linearRampToValueAtTime(0.085, c.currentTime + 0.06);
+        s.connect(f); f.connect(g); g.connect(c.destination); s.start();
+        steamNode = s; steamGain = g;
+      }
+
+      function moduleClear(combo = 1) {
+        const c = init(); if (!c) return;
+        const t = c.currentTime;
+        const pitch = 1 + Math.min(0.45, (combo - 1) * 0.12);
+        const o0 = c.createOscillator(), g0 = c.createGain();
+        o0.type = "sine"; o0.frequency.setValueAtTime(175, t); o0.frequency.exponentialRampToValueAtTime(48, t + 0.14);
+        g0.gain.setValueAtTime(0.28, t); g0.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+        o0.connect(g0); g0.connect(c.destination); o0.start(t); o0.stop(t + 0.17);
+
+        [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+          const o = c.createOscillator(), g = c.createGain();
+          o.type = "triangle"; o.frequency.value = freq * pitch;
+          g.gain.setValueAtTime(0.001, t + i * 0.042); g.gain.linearRampToValueAtTime(0.095, t + i * 0.042 + 0.01);
+          g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.042 + 0.28);
+          o.connect(g); g.connect(c.destination); o.start(t + i * 0.042); o.stop(t + i * 0.042 + 0.3);
+        });
+      }
+
+      function levelWinFanfare() {
+        const c = init(); if (!c) return;
+        const t = c.currentTime;
+        [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((freq, i) => {
+          const o = c.createOscillator(), g = c.createGain();
+          o.type = "triangle"; o.frequency.value = freq;
+          g.gain.setValueAtTime(0.001, t + i * 0.07);
+          g.gain.linearRampToValueAtTime(0.11, t + i * 0.07 + 0.015);
+          g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.07 + 0.55);
+          o.connect(g); g.connect(c.destination); o.start(t + i * 0.07); o.stop(t + i * 0.07 + 0.58);
+        });
+      }
+
+      function strikeBuzz() {
+        const c = init(); if (!c) return;
+        const t = c.currentTime;
+        [152, 142].forEach((freq) => {
+          const o = c.createOscillator(), g = c.createGain();
+          o.type = "sawtooth"; o.frequency.value = freq;
+          const f = c.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 680;
+          g.gain.setValueAtTime(0.19, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
+          o.connect(f); f.connect(g); g.connect(c.destination); o.start(t); o.stop(t + 0.38);
+        });
+      }
+
+      function alarmBeep(now) {
+        if (now - alarmTick < 400) return;
+        alarmTick = now;
+        const c = init(); if (!c) return;
+        const t = c.currentTime;
+        const o = c.createOscillator(), g = c.createGain();
+        o.type = "sawtooth"; o.frequency.setValueAtTime(760, t); o.frequency.linearRampToValueAtTime(990, t + 0.13);
+        const f = c.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 1600;
+        g.gain.setValueAtTime(0.075, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
+        o.connect(f); f.connect(g); g.connect(c.destination); o.start(t); o.stop(t + 0.16);
+      }
+
+      function detonate() {
+        setSteam(false);
+        const c = init(); if (!c) return;
+        const t = c.currentTime;
+        const len = Math.floor(c.sampleRate * 0.9);
+        const buf = c.createBuffer(1, len, c.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (c.sampleRate * 0.22));
+        const s = c.createBufferSource(); s.buffer = buf;
+        const f = c.createBiquadFilter(); f.type = "lowpass"; f.frequency.setValueAtTime(2200, t); f.frequency.exponentialRampToValueAtTime(85, t + 0.85);
+        const g = c.createGain(); g.gain.setValueAtTime(0.7, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.88);
+        s.connect(f); f.connect(g); g.connect(c.destination); s.start(t);
+
+        const o = c.createOscillator(), og = c.createGain();
+        o.type = "sine"; o.frequency.setValueAtTime(112, t); o.frequency.exponentialRampToValueAtTime(22, t + 0.65);
+        og.gain.setValueAtTime(0.58, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.68);
+        o.connect(og); og.connect(c.destination); o.start(t); o.stop(t + 0.7);
+      }
+
+      return { init, toggle, latchOpen, tickClock, wireSnip, dialDetent, plugClunk, keypadBeep, switchSnap, hintPing, setSteam, moduleClear, levelWinFanfare, strikeBuzz, alarmBeep, detonate };
+    })();
+
+    /* =========================================================================
+       7-SEGMENT VECTOR LED CLOCK RENDERER
+    ========================================================================= */
+    const SEG_MAP = {
+      "0": [1,1,1,1,1,1,0], "1": [0,1,1,0,0,0,0], "2": [1,1,0,1,1,0,1],
+      "3": [1,1,1,1,0,0,1], "4": [0,1,1,0,0,1,1], "5": [1,0,1,1,0,1,1],
+      "6": [1,0,1,1,1,1,1], "7": [1,1,1,0,0,0,0], "8": [1,1,1,1,1,1,1],
+      "9": [1,1,1,1,0,1,1]
+    };
+
+    function draw7SegDigit(c, ch, x, y, w, h, color) {
+      const segs = SEG_MAP[ch] || [0,0,0,0,0,0,0];
+      const t = Math.max(2, w * 0.17);
+      const midY = y + h * 0.5;
+      const rects = [
+        [x + t, y, w - t * 2, t],
+        [x + w - t, y + t, t, h * 0.5 - t * 1.4],
+        [x + w - t, midY + t * 0.4, t, h * 0.5 - t * 1.4],
+        [x + t, y + h - t, w - t * 2, t],
+        [x, midY + t * 0.4, t, h * 0.5 - t * 1.4],
+        [x, y + t, t, h * 0.5 - t * 1.4],
+        [x + t, midY - t * 0.5, w - t * 2, t]
+      ];
+      for (let i = 0; i < 7; i++) {
+        const [rx, ry, rw, rh] = rects[i];
+        c.fillStyle = segs[i] ? color : "rgba(255, 68, 52, 0.085)";
+        c.shadowColor = segs[i] ? color : "transparent";
+        c.shadowBlur = segs[i] ? 9 : 0;
+        c.fillRect(rx, ry, rw, rh);
+      }
+      c.shadowBlur = 0;
+    }
+
+    function draw7SegClock(c, str, cx, cy, boxW, boxH, color) {
+      const digitH = Math.min(boxH * 0.64, 30);
+      const digitW = Math.min((boxW - 18) / 7.95, digitH * 0.56);
+      const gap = digitW * 0.24;
+      const totalW = digitW * 6 + gap * 7.4;
+      let x = cx - totalW * 0.5;
+      const y = cy - digitH * 0.5;
+
+      for (const ch of str) {
+        if (ch === ":") {
+          const r = Math.max(1.5, digitW * 0.11);
+          c.fillStyle = color; c.shadowColor = color; c.shadowBlur = 8;
+          c.beginPath(); c.arc(x + gap * 0.5, y + digitH * 0.32, r, 0, Math.PI * 2); c.fill();
+          c.beginPath(); c.arc(x + gap * 0.5, y + digitH * 0.68, r, 0, Math.PI * 2); c.fill();
+          c.shadowBlur = 0;
+          x += gap * 1.3;
+        } else if (ch === ".") {
+          const r = Math.max(1.5, digitW * 0.11);
+          c.fillStyle = color; c.shadowColor = color; c.shadowBlur = 8;
+          c.beginPath(); c.arc(x + gap * 0.4, y + digitH - r, r, 0, Math.PI * 2); c.fill();
+          c.shadowBlur = 0;
+          x += gap * 1.1;
+        } else {
+          draw7SegDigit(c, ch, x, y, digitW, digitH, color);
+          x += digitW + gap;
+        }
+      }
+    }
+
+    /* =========================================================================
+       CANVAS, SKIN TEXTURE & INTERACTIVE SHOWCASE SETUP
+    ========================================================================= */
+    const canvas = document.getElementById("benchCanvas");
+    const ctx = canvas.getContext("2d");
+    const showcaseCanvas = document.getElementById("showcaseCanvas");
+    const showCtx = showcaseCanvas.getContext("2d");
+    let W = 900, H = 640, DPR = 1;
+
+    const steelCanvas = document.createElement("canvas");
+    steelCanvas.width = 128; steelCanvas.height = 128;
+    let currentTexSkinId = "";
+    function rebuildSteelTexture(skin) {
+      if (currentTexSkinId === skin.id) return;
+      currentTexSkinId = skin.id;
+      const sc = steelCanvas.getContext("2d");
+      sc.fillStyle = skin.chassisBase; sc.fillRect(0, 0, 128, 128);
+      if (skin.id === "crimson") {
+        // Subtle woven carbon-fiber micro pattern!
+        for (let y = 0; y < 128; y += 6) {
+          for (let x = 0; x < 128; x += 6) {
+            sc.fillStyle = ((x + y) / 6) % 2 === 0 ? "rgba(255,255,255,0.032)" : "rgba(0,0,0,0.14)";
+            sc.fillRect(x, y, 5, 5);
+          }
+        }
+      } else {
+        for (let y = 0; y < 128; y++) {
+          const a = 0.015 + Math.random() * 0.032;
+          sc.fillStyle = Math.random() > 0.5 ? `rgba(255,255,255,${a})` : `rgba(0,0,0,${a * 1.4})`;
+          sc.fillRect(0, y, 128, 1);
+        }
+      }
+    }
+
+    // Interactive mini-sandbox on the Home Screen Showcase!
+    const SHOW = {
+      skinIdx: Math.max(0, SKINS.findIndex((s) => s.id === SAVE.equippedSkin)),
+      freq: 2.8,
+      switches: [true, false, true],
+      sparks: [],
+      pulse: 0
+    };
+
+    function resize() {
+      W = Math.max(320, window.innerWidth);
+      H = Math.max(320, window.innerHeight);
+      DPR = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(W * DPR);
+      canvas.height = Math.round(H * DPR);
+      layoutChassis();
+
+      const sr = showcaseCanvas.getBoundingClientRect();
+      if (sr.width > 10 && sr.height > 10) {
+        showcaseCanvas.width = Math.round(sr.width * DPR);
+        showcaseCanvas.height = Math.round(sr.height * DPR);
+      }
+    }
+
+    /* =========================================================================
+       LIVE GAME STATE
+    ========================================================================= */
+    const G = {
+      mode: "HOME", // HOME, PLAYING, WON, LOST
+      difficulty: "standard",
+      selectedLevel: Math.min(5, SAVE.unlockedLevel),
+      levelNum: 1,
+      timeLeft: 70,
+      timeMax: 70,
+      strikes: 0,
+      maxStrikes: 3,
+      hintsLeft: 2,
+      hintsUsed: 0,
+      score: 0,
+      voltsEarned: 0,
+      combo: 1.0,
+      lastWholeSec: 99,
+      spec: { sn: "4K-7", snLast: 7, snEven: false, bat: 2, ind: "FRK" },
+
+      overheatActive: false,
+      overheatTimer: 0,
+      overheatMax: 6.5,
+      nextOverheatIn: 20,
+
+      chassis: { x: 40, y: 40, w: 860, h: 600, headerH: 76, specH: 22 },
+      ventBtnRect: { x: 0, y: 0, w: 0, h: 0 },
+      modules: [],
+
+      pointer: { down: false, x: 0, y: 0, px: 0, py: 0, activeMod: null, dragType: null, dragIdx: -1, trail: [] },
+      hover: { mod: null, kind: "", idx: -1 },
+      activeHint: null, // { mod, type, data, timer }
+
+      sparks: [],
+      rings: [],   // Expanding neon shockwave rings!
+      glints: [],  // Diagonal metallic sheen sweeps on cleared modules!
+      steam: [],
+      popups: [],
+      dust: [],
+      chassisSweep: 0,
+      shake: 0,
+      flashAlpha: 0,
+      flashColor: "#ef4444"
+    };
+
+    for (let i = 0; i < 24; i++) {
+      G.dust.push({ x: Math.random(), y: Math.random(), vx: (Math.random() - 0.5) * 0.008, vy: -0.004 - Math.random() * 0.008, r: 1 + Math.random() * 1.6, a: 0.08 + Math.random() * 0.18 });
+    }
+
+    function shuffle(arr) {
+      const a = [...arr];
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
+
+    function rollCaseSpec() {
+      const letters = ["K", "R", "V", "X", "M", "Z"];
+      const d1 = 1 + Math.floor(Math.random() * 8);
+      const l = letters[Math.floor(Math.random() * letters.length)];
+      const last = 1 + Math.floor(Math.random() * 9);
+      const inds = ["FRK", "CAR", "SIG", "BOB"];
+      G.spec = {
+        sn: `${d1}${l}-${last}`, snLast: last, snEven: last % 2 === 0,
+        bat: 1 + Math.floor(Math.random() * 3),
+        ind: inds[Math.floor(Math.random() * inds.length)]
+      };
+    }
+
+    /* =========================================================================
+       10 DEEP, TACTILE PUZZLE MODULES
+    ========================================================================= */
+    const WIRE_COLORS = [
+      { id: "RED",   hex: "#e53935", hi: "#ff8a80", dark: "#7f1414" },
+      { id: "AMBER", hex: "#f59e0b", hi: "#fde68a", dark: "#78350f" },
+      { id: "CYAN",  hex: "#06b6d4", hi: "#a5f3fc", dark: "#164e63" },
+      { id: "WHITE", hex: "#e5e1d8", hi: "#ffffff", dark: "#6b675f" },
+      { id: "GREEN", hex: "#22c55e", hi: "#86efac", dark: "#14532d" }
+    ];
+
+    function createWireModule(lvl) {
+      const count = lvl >= 4 || G.difficulty === "expert" ? 5 : 4;
+      const pool = shuffle(WIRE_COLORS).slice(0, count);
+      const voltSets = [[14, 27, 41, 63, 79], [17, 29, 44, 58, 83], [12, 31, 47, 65, 88], [19, 33, 46, 62, 77]];
+      const baseV = shuffle(voltSets[Math.floor(Math.random() * voltSets.length)]).slice(0, count);
+      const wires = pool.map((c, idx) => ({ idx, color: c, cut: false, recoil: 0, marked: false, volts: baseV[idx] }));
+      const rules = lvl === 1 ? ["pair_sum", "second_high", "sn_parity"] : ["pair_sum", "sn_parity", "bat_cond", "asc_order"];
+      const pickRule = rules[Math.floor(Math.random() * rules.length)];
+      let ruleText = "", targets = [], orderedSeq = null;
+
+      if (pickRule === "pair_sum") {
+        const sumCounts = new Map();
+        for (let i = 0; i < count; i++) for (let j = i + 1; j < count; j++) {
+          const s = wires[i].volts + wires[j].volts; sumCounts.set(s, (sumCounts.get(s) || 0) + 1);
+        }
+        const unique = [];
+        for (let i = 0; i < count; i++) for (let j = i + 1; j < count; j++) {
+          if (sumCounts.get(wires[i].volts + wires[j].volts) === 1) unique.push([i, j]);
+        }
+        const chosen = unique.length ? unique[Math.floor(Math.random() * unique.length)] : [0, 1];
+        ruleText = `CUT PAIR SUM = ${wires[chosen[0]].volts + wires[chosen[1]].volts}V`;
+        targets = chosen;
+      } else if (pickRule === "second_high") {
+        const sorted = [...wires].sort((a, b) => b.volts - a.volts);
+        ruleText = "CUT 2ND HIGHEST V"; targets = [sorted[1].idx];
+      } else if (pickRule === "sn_parity") {
+        const sorted = [...wires].sort((a, b) => a.volts - b.volts);
+        ruleText = "EVEN SN→MAX | ODD→MIN";
+        targets = [G.spec.snEven ? sorted[sorted.length - 1].idx : sorted[0].idx];
+      } else if (pickRule === "bat_cond") {
+        ruleText = `BAT≥2→${wires[0].color.id} | ELSE→${wires[1].color.id}`;
+        targets = [G.spec.bat >= 2 ? 0 : 1];
+      } else {
+        const picked = shuffle(wires.map((w) => w.idx)).slice(0, 3);
+        picked.forEach((i) => { wires[i].marked = true; });
+        orderedSeq = [...picked].sort((a, b) => wires[a].volts - wires[b].volts);
+        ruleText = "CUT ● LOW → HIGH V"; targets = [...orderedSeq];
+      }
+
+      return {
+        type: "wires", title: "WIRES", hint: "TAP OR SWIPE",
+        ruleText, wires, targets: new Set(targets), orderedSeq, orderStep: 0,
+        solved: false, errFlash: 0, rect: { x: 0, y: 0, w: 0, h: 0 }
+      };
+    }
+
+    const BASE_PORTS = { straight: [1, 3], bend: [0, 1], tee: [0, 1, 3] };
+    function tilePorts(tile) { return (BASE_PORTS[tile.kind] || []).map((d) => (d + tile.rot) % 4); }
+
+    function solveGridEnergy(mod) {
+      mod.tiles.forEach((t) => { t.lit = false; });
+      const q = [];
+      const start = mod.tiles[mod.inRow * 3 + 0];
+      if (tilePorts(start).includes(3)) { start.lit = true; q.push({ r: mod.inRow, c: 0 }); }
+      const dr = [-1, 0, 1, 0], dc = [0, 1, 0, -1], opp = [2, 3, 0, 1];
+      while (q.length) {
+        const cur = q.shift(), curT = mod.tiles[cur.r * 3 + cur.c];
+        for (const dir of tilePorts(curT)) {
+          const nr = cur.r + dr[dir], nc = cur.c + dc[dir];
+          if (nr < 0 || nr > 2 || nc < 0 || nc > 2) continue;
+          const nxt = mod.tiles[nr * 3 + nc];
+          if (nxt.lit) continue;
+          if (tilePorts(nxt).includes(opp[dir])) { nxt.lit = true; q.push({ r: nr, c: nc }); }
+        }
+      }
+      const outTile = mod.tiles[mod.outRow * 3 + 2];
+      mod.outLit = outTile.lit && tilePorts(outTile).includes(1);
+      mod.shortHit = mod.shortIdx >= 0 && mod.tiles[mod.shortIdx].lit;
+    }
+
+    function createGridlockModule(lvl) {
+      const patterns = [
+        [[0,0],[0,1],[1,1],[2,1],[2,2]],
+        [[2,0],[1,0],[1,1],[1,2],[0,2]],
+        [[1,0],[0,0],[0,1],[1,1],[1,2]],
+        [[0,0],[1,0],[2,0],[2,1],[1,1],[1,2]],
+        [[2,0],[2,1],[1,1],[0,1],[0,2]],
+        [[1,0],[2,0],[2,1],[1,1],[0,1],[0,2]]
+      ];
+      const path = patterns[Math.floor(Math.random() * patterns.length)];
+      const inRow = path[0][0], outRow = path[path.length - 1][0];
+      const onPath = new Set(path.map(([r, c]) => r * 3 + c));
+      const tiles = Array.from({ length: 9 }, () => ({ kind: Math.random() < 0.5 ? "bend" : "straight", rot: Math.floor(Math.random() * 4), targetRot: 0, visualDeg: 0, lit: false, onPath: false }));
+      const dirBetween = (a, b) => (b[0] < a[0] ? 0 : b[1] > a[1] ? 1 : b[0] > a[0] ? 2 : 3);
+
+      for (let i = 0; i < path.length; i++) {
+        const cur = path[i];
+        const prevDir = i === 0 ? 3 : dirBetween(cur, path[i - 1]);
+        const nextDir = i === path.length - 1 ? 1 : dirBetween(cur, path[i + 1]);
+        const idx = cur[0] * 3 + cur[1];
+        tiles[idx].onPath = true;
+        if ((prevDir + 2) % 4 === nextDir) {
+          tiles[idx].kind = "straight";
+          tiles[idx].targetRot = (prevDir === 0 || prevDir === 2) ? 1 : 0;
+        } else {
+          tiles[idx].kind = "bend";
+          for (let r = 0; r < 4; r++) {
+            const p = [r % 4, (1 + r) % 4];
+            if (p.includes(prevDir) && p.includes(nextDir)) { tiles[idx].targetRot = r; break; }
+          }
+        }
+        tiles[idx].rot = tiles[idx].targetRot;
+      }
+
+      const offPath = [];
+      for (let i = 0; i < 9; i++) if (!onPath.has(i)) offPath.push(i);
+      const shortIdx = (lvl >= 3 || G.difficulty === "expert") && offPath.length ? offPath[Math.floor(Math.random() * offPath.length)] : -1;
+      if (shortIdx >= 0) tiles[shortIdx].kind = "tee";
+
+      const mod = {
+        type: "gridlock", title: "CONDUIT", hint: "TAP TILES",
+        tiles, inRow, outRow, shortIdx, outLit: false, shortHit: false,
+        solved: false, errFlash: 0, rect: { x: 0, y: 0, w: 0, h: 0 }
+      };
+      for (let tries = 0; tries < 6; tries++) {
+        path.forEach(([r, c]) => {
+          const t = tiles[r * 3 + c];
+          t.rot = (t.targetRot + 1 + Math.floor(Math.random() * 3)) % 4;
+          t.visualDeg = t.rot * 90;
+        });
+        solveGridEnergy(mod);
+        if (!(mod.outLit && !mod.shortHit)) break;
+      }
+      tiles.forEach((t) => { t.visualDeg = t.rot * 90; });
+      return mod;
+    }
+
+    function createKeypadModule(lvl) {
+      const modes = lvl >= 5 ? ["math", "shift_plus", "add_bat"] : ["shift_plus", "shift_minus", "reverse", "math", "add_bat"];
+      const mode = modes[Math.floor(Math.random() * modes.length)];
+      let displays = [], code = [], ruleBadge = "";
+
+      if (mode === "shift_plus") {
+        const shift = lvl >= 4 ? 3 : 2; ruleBadge = `ADD +${shift} EACH`;
+        for (let i = 0; i < 4; i++) { const b = 1 + Math.floor(Math.random() * (9 - shift)); displays.push(String(b)); code.push(b + shift); }
+      } else if (mode === "shift_minus") {
+        const shift = lvl >= 4 ? 3 : 2; ruleBadge = `SUB -${shift} EACH`;
+        for (let i = 0; i < 4; i++) { const b = (1 + shift) + Math.floor(Math.random() * (9 - shift)); displays.push(String(b)); code.push(b - shift); }
+      } else if (mode === "reverse") {
+        ruleBadge = "PUNCH REVERSE";
+        for (let i = 0; i < 4; i++) displays.push(String(1 + Math.floor(Math.random() * 9)));
+        code = [...displays].reverse().map(Number);
+      } else if (mode === "add_bat") {
+        const b = G.spec.bat; ruleBadge = "ADD +BAT EACH";
+        for (let i = 0; i < 4; i++) { const v = 1 + Math.floor(Math.random() * (9 - b)); displays.push(String(v)); code.push(v + b); }
+      } else {
+        ruleBadge = "SOLVE 4 OPS";
+        for (let i = 0; i < 4; i++) {
+          const ans = 2 + Math.floor(Math.random() * 8);
+          if (Math.random() < 0.5) { const a = 1 + Math.floor(Math.random() * (ans - 1)); displays.push(`${a}+${ans - a}`); }
+          else { const b = 1 + Math.floor(Math.random() * (9 - ans + 1)); const a = ans + b; displays.push(a <= 15 ? `${a}-${b}` : `1+${ans - 1}`); }
+          code.push(ans);
+        }
+      }
+      return {
+        type: "keypad", title: "CIPHER PAD", hint: ruleBadge,
+        displays, code, entered: [], lastPressDigit: 0, pressFlash: 0,
+        solved: false, errFlash: 0, rect: { x: 0, y: 0, w: 0, h: 0 }
+      };
+    }
+
+    function createSwitchModule(lvl) {
+      const useHex = lvl >= 5 || (G.difficulty === "expert" && Math.random() < 0.5);
+      const useBat = !useHex && lvl >= 2 && Math.random() < 0.45;
+      let target = 3 + Math.floor(Math.random() * 13), prompt = `SET BINARY = ${target}`;
+      if (useHex) { target = 10 + Math.floor(Math.random() * 6); prompt = `SET HEX = 0x${target.toString(16).toUpperCase()}`; }
+      else if (useBat) { const base = 2 + Math.floor(Math.random() * (14 - G.spec.bat)); target = base + G.spec.bat; prompt = `SET = ${base} + BAT`; }
+      return {
+        type: "switches", title: "BINARY BANK", hint: "8·4·2·1 + SET",
+        prompt, target, states: [false, false, false, false],
+        solved: false, errFlash: 0, rect: { x: 0, y: 0, w: 0, h: 0 }
+      };
+    }
+
+    function createDialModule(lvl) {
+      const dual = lvl >= 3 || G.difficulty === "expert";
+      const targetFreq = 0.22 + Math.random() * 0.62;
+      const startFreq = (targetFreq + 0.35 + Math.random() * 0.28) % 1;
+      const targetAmp = dual ? 0.32 + Math.random() * 0.56 : 0.72;
+      const startAmp = dual ? (targetAmp > 0.6 ? 0.26 : 0.88) : 0.72;
+      const skinBonus = SAVE.equippedSkin === "emerald" ? 0.032 : 0;
+      return {
+        type: "dial", title: "OSCILLOSCOPE", hint: dual ? "DRAG FREQ + AMP" : "MATCH WAVE",
+        dual, value: startFreq, target: targetFreq, amp: startAmp, targetAmp,
+        tolFreq: Math.max(0.06, 0.085 - lvl * 0.004) + skinBonus,
+        tolAmp: Math.max(0.10, 0.14 - lvl * 0.005) + skinBonus,
+        lockProg: 0, angleF: startFreq * Math.PI * 3, angleA: startAmp * Math.PI * 3,
+        lastDetentF: Math.floor(startFreq * 28), lastDetentA: Math.floor(startAmp * 28),
+        solved: false, errFlash: 0, rect: { x: 0, y: 0, w: 0, h: 0 }
+      };
+    }
+
+    function createPatchbayModule(lvl) {
+      const count = lvl >= 4 ? 4 : 3;
+      const mode = Math.random() < 0.5 ? "stroop" : "sum10";
+      const colors = ["#ef4444", "#f59e0b", "#06b6d4", "#a855f7"];
+      let leftLabels = [], rightLabels = [], targetMap = [];
+      if (mode === "stroop") {
+        const syms = shuffle(["▲", "●", "■", "◆"]).slice(0, count);
+        const rOrder = shuffle(Array.from({ length: count }, (_, i) => i));
+        const lCols = shuffle(colors).slice(0, count), rCols = shuffle(colors).slice(0, count);
+        leftLabels = syms.map((s, i) => ({ txt: s, col: lCols[i] }));
+        rightLabels = rOrder.map((orig, i) => ({ txt: syms[orig], col: rCols[i] }));
+        targetMap = Array.from({ length: count }, (_, li) => rOrder.indexOf(li));
+      } else {
+        const vals = shuffle([2, 3, 4, 7, 8]).slice(0, count);
+        const rVals = vals.map((v) => 10 - v);
+        const rOrder = shuffle(Array.from({ length: count }, (_, i) => i));
+        leftLabels = vals.map((v) => ({ txt: String(v), col: "#fde68a" }));
+        rightLabels = rOrder.map((orig) => ({ txt: String(rVals[orig]), col: "#93c5fd" }));
+        targetMap = Array.from({ length: count }, (_, li) => rOrder.indexOf(li));
+      }
+      return {
+        type: "patchbay", title: "PATCHBAY", hint: mode === "stroop" ? "MATCH SYMBOL" : "PAIR SUM = 10",
+        count, leftLabels, rightLabels, targetMap,
+        plugged: Array(count).fill(-1),
+        selectedSide: "", selectedIdx: -1, // Supports BOTH tap-to-connect AND drag from either side!
+        draggingSide: "", draggingIdx: -1, dragX: 0, dragY: 0,
+        solved: false, errFlash: 0, rect: { x: 0, y: 0, w: 0, h: 0 }
+      };
+    }
+
+    function createBreakerModule() {
+      const ruleType = Math.random() < 0.5 ? "desc" : "all_diff";
+      const picks = shuffle([1, 2, 3, 4, 5]).slice(0, 3);
+      if (ruleType === "desc") picks.sort((x, y) => y - x);
+      const targetSum = picks[0] + picks[1] + picks[2];
+      return {
+        type: "breaker", title: "LOAD RAILS",
+        hint: ruleType === "desc" ? `SUM=${targetSum} | A>B>C` : `SUM=${targetSum} | ALL DIFF`,
+        ruleType, targetSum, sampleSol: picks,
+        levels: [0, 0, 0], lockProg: 0,
+        solved: false, errFlash: 0, rect: { x: 0, y: 0, w: 0, h: 0 }
+      };
+    }
+
+    function buildMemoryStage(mod, stageIdx) {
+      const labels = shuffle([1, 2, 3, 4]);
+      let prompt = "", targetPos = 0;
+      if (stageIdx === 0) {
+        if (Math.random() < 0.5) { const num = 1 + Math.floor(Math.random() * 4); prompt = `S1/3: TAP NUM "${num}"`; targetPos = labels.indexOf(num); }
+        else { const pos = Math.floor(Math.random() * 4); prompt = `S1/3: TAP POS #${pos + 1}`; targetPos = pos; }
+      } else if (stageIdx === 1) {
+        const s1 = mod.history[0], r = Math.random();
+        if (r < 0.45) { prompt = "S2/3: SAME POS AS S1"; targetPos = s1.pos; }
+        else if (r < 0.85) { prompt = "S2/3: SAME NUM AS S1"; targetPos = labels.indexOf(s1.label); }
+        else { const num = 1 + Math.floor(Math.random() * 4); prompt = `S2/3: TAP NUM "${num}"`; targetPos = labels.indexOf(num); }
+      } else {
+        const s1 = mod.history[0], s2 = mod.history[1], r = Math.random();
+        if (r < 0.35) { prompt = "S3/3: SAME NUM AS S1"; targetPos = labels.indexOf(s1.label); }
+        else if (r < 0.7) { prompt = "S3/3: SAME POS AS S2"; targetPos = s2.pos; }
+        else { prompt = "S3/3: SAME NUM AS S2"; targetPos = labels.indexOf(s2.label); }
+      }
+      mod.labels = labels; mod.prompt = prompt; mod.targetPos = targetPos;
+    }
+
+    function createMemoryModule() {
+      const mod = { type: "memory", title: "MEMORY", hint: "3 STAGES", stage: 0, history: [], labels: [1,2,3,4], prompt: "", targetPos: 0, solved: false, errFlash: 0, rect: { x: 0, y: 0, w: 0, h: 0 } };
+      buildMemoryStage(mod, 0);
+      return mod;
+    }
+
+    function createValveModule(lvl) {
+      const stagesTotal = lvl >= 4 || G.difficulty === "expert" ? 2 : 1;
+      const skinBonus = SAVE.equippedSkin === "emerald" ? 0.035 : 0;
+      const bandHalf = Math.max(0.09, 0.115 - lvl * 0.004) + skinBonus;
+      const bandCenter = 0.28 + Math.random() * 0.24;
+      const bandMin = bandCenter - bandHalf, bandMax = bandCenter + bandHalf;
+      return {
+        type: "valve", title: "PRESSURE", hint: stagesTotal > 1 ? "HOLD 2 STAGES" : "HOLD IN GREEN",
+        stage: 0, stagesTotal, pressure: Math.min(0.72, bandMax + 0.18), grace: 3.2,
+        climbRate: 0.07 + Math.min(0.06, lvl * 0.01), controlRate: 0.46,
+        bandMin, bandMax, lockProg: 0, action: 0,
+        solved: false, errFlash: 0, rect: { x: 0, y: 0, w: 0, h: 0 }
+      };
+    }
+
+    const MORSE_ALPHA = { A: ".-", D: "-..", K: "-.-", M: "--", R: ".-.", S: "...", U: "..-", W: ".--" };
+    function buildMorseTimeline(word) {
+      const tl = [];
+      for (let wi = 0; wi < word.length; wi++) {
+        const code = MORSE_ALPHA[word[wi]];
+        for (let i = 0; i < code.length; i++) {
+          tl.push({ on: true, dur: code[i] === "-" ? 0.42 : 0.15 });
+          if (i < code.length - 1) tl.push({ on: false, dur: 0.15 });
+        }
+        if (wi < word.length - 1) tl.push({ on: false, dur: 0.52 });
+      }
+      tl.push({ on: false, dur: 1.05 });
+      let total = 0; tl.forEach((s) => { s.start = total; total += s.dur; s.end = total; });
+      return { tl, total };
+    }
+
+    function createMorseModule() {
+      const letters = shuffle(Object.keys(MORSE_ALPHA)).slice(0, 4);
+      const target = letters[0] + letters[1];
+      const decoys = new Set([target]);
+      for (const c of shuffle([letters[1]+letters[0], letters[0]+letters[2], letters[2]+letters[1], letters[3]+letters[1], letters[0]+letters[3], letters[2]+letters[3]])) {
+        if (decoys.size >= 4) break; decoys.add(c);
+      }
+      const { tl, total } = buildMorseTimeline(target);
+      return {
+        type: "morse", title: "SIGNAL LAMP", hint: "DECODE 2-CHAR",
+        legend: letters.sort().map((ch) => ({ ch, code: MORSE_ALPHA[ch] })),
+        target, options: shuffle([...decoys]), timeline: tl, loopDur: total,
+        solved: false, errFlash: 0, rect: { x: 0, y: 0, w: 0, h: 0 }
+      };
+    }
+
+    function layoutChassis() {
+      const padX = Math.max(8, Math.min(28, W * 0.03));
+      const padTop = Math.max(44, Math.min(52, H * 0.068));
+      const padBot = Math.max(10, Math.min(20, H * 0.026));
+      const cw = Math.min(940, W - padX * 2);
+      const ch = Math.min(700, H - padTop - padBot);
+      const cx = (W - cw) / 2;
+      const cy = padTop + (H - padTop - padBot - ch) / 2;
+      const headerH = Math.max(60, Math.min(76, ch * 0.132));
+      const specH = 22;
+      G.chassis = { x: cx, y: cy, w: cw, h: ch, headerH, specH };
+
+      const vw = cw < 460 ? Math.min(94, cw * 0.25) : Math.min(148, cw * 0.23);
+      const vh = headerH - 16;
+      const sidePad = cw < 460 ? 10 : 16;
+      G.ventBtnRect = { x: cx + cw - vw - sidePad, y: cy + 8, w: vw, h: vh };
+
+      const bodyX = cx + 12, bodyY = cy + headerH + specH + 10;
+      const bodyW = cw - 24, bodyH = ch - headerH - specH - 22;
+      const n = G.modules.length, gap = 10;
+      const isNarrow = W < 560;
+      let cols = n <= 2 ? (isNarrow ? 1 : 2) : 2;
+      let rows = Math.ceil(n / cols);
+      if (isNarrow && n === 3) { cols = 1; rows = 3; }
+
+      const mw = (bodyW - gap * (cols - 1)) / cols;
+      const mh = (bodyH - gap * (rows - 1)) / rows;
+
+      G.modules.forEach((m, i) => {
+        const col = i % cols, row = Math.floor(i / cols);
+        let x = bodyX + col * (mw + gap), w = mw;
+        if (n === 3 && cols === 2 && row === 1) { w = Math.min(bodyW, mw * 1.25); x = bodyX + (bodyW - w) / 2; }
+        m.rect = { x, y: bodyY + row * (mh + gap), w, h: mh };
+      });
+    }
+
+    function buildLevel(num) {
+      const lvlCfg = LEVELS[Math.max(0, Math.min(LEVELS.length - 1, num - 1))];
+      G.levelNum = lvlCfg.num;
+      rollCaseSpec();
+      G.modules = [];
+      lvlCfg.modules.forEach((t) => {
+        if (t === "wires") G.modules.push(createWireModule(num));
+        else if (t === "gridlock") G.modules.push(createGridlockModule(num));
+        else if (t === "keypad") G.modules.push(createKeypadModule(num));
+        else if (t === "switches") G.modules.push(createSwitchModule(num));
+        else if (t === "dial") G.modules.push(createDialModule(num));
+        else if (t === "patchbay") G.modules.push(createPatchbayModule(num));
+        else if (t === "breaker") G.modules.push(createBreakerModule(num));
+        else if (t === "memory") G.modules.push(createMemoryModule(num));
+        else if (t === "valve") G.modules.push(createValveModule(num));
+        else G.modules.push(createMorseModule(num));
+      });
+
+      const cryoMult = 1 + SAVE.upgrades.cryo * 0.22;
+      G.overheatActive = false; G.overheatTimer = 0;
+      G.nextOverheatIn = lvlCfg.overheat > 500 ? 999 : lvlCfg.overheat * cryoMult;
+      layoutChassis();
+    }
+
+    /* =========================================================================
+       CELEBRATION FX, POPUPS, STAMPS & LIVE HINT SCANNER
+    ========================================================================= */
+    function spawnSparks(x, y, color = "#fbbf24", count = 20) {
+      for (let i = 0; i < count; i++) {
+        const ang = Math.random() * Math.PI * 2, spd = 80 + Math.random() * 280;
+        G.sparks.push({ x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 65, life: 0.4 + Math.random() * 0.45, max: 0.85, color });
+      }
+    }
+
+    function spawnRing(x, y, color = "#4ade80", maxR = 110) {
+      G.rings.push({ x, y, r: 8, maxR, color, life: 0.48, max: 0.48 });
+    }
+
+    function spawnModuleGlint(rect) {
+      G.glints.push({ rect, prog: 0 });
+    }
+
+    function spawnSteam(x, y, count = 4) {
+      for (let i = 0; i < count; i++) {
+        G.steam.push({ x: x + (Math.random() - 0.5) * 24, y: y + (Math.random() - 0.5) * 10, vx: (Math.random() - 0.5) * 45, vy: -55 - Math.random() * 65, r: 8 + Math.random() * 14, life: 0.55 + Math.random() * 0.35, max: 0.9 });
+      }
+    }
+
+    function spawnPopup(x, y, text, color = "#86efac") {
+      G.popups.push({ x, y, text, color, life: 1.05, max: 1.05 });
+    }
+
+    const stampBanner = document.getElementById("stampBanner");
+    const stampBar = document.getElementById("stampBar");
+    const stampTitle = document.getElementById("stampTitle");
+    const stampSub = document.getElementById("stampSub");
+    let stampTimer = null;
+    function showStamp(title, sub = "", tone = "", dur = 950) {
+      clearTimeout(stampTimer);
+      stampBar.className = tone;
+      stampTitle.textContent = title;
+      stampSub.textContent = sub;
+      stampBanner.classList.add("show");
+      stampTimer = setTimeout(() => stampBanner.classList.remove("show"), dur);
+    }
+
+    const hintToast = document.getElementById("hintToast");
+    let hintToastTimer = null;
+    function showHintToast(msg, dur = 3600) {
+      clearTimeout(hintToastTimer);
+      hintToast.textContent = msg;
+      hintToast.classList.add("show");
+      hintToastTimer = setTimeout(() => hintToast.classList.remove("show"), dur);
+    }
+
+    function updateHintButtonUI() {
+      const btn = document.getElementById("btnHint");
+      const badge = document.getElementById("hintCountBadge");
+      badge.textContent = `(${G.hintsLeft})`;
+      btn.disabled = G.hintsLeft <= 0 || G.mode !== "PLAYING";
+    }
+
+    function triggerHint() {
+      if (G.mode !== "PLAYING" || G.hintsLeft <= 0) return;
+      const targetMod = G.modules.find((m) => !m.solved);
+      if (!targetMod) return;
+      G.hintsLeft--; G.hintsUsed++;
+      updateHintButtonUI();
+      SFX.hintPing();
+      spawnRing(targetMod.rect.x + targetMod.rect.w * 0.5, targetMod.rect.y + targetMod.rect.h * 0.5, "#38bdf8", 90);
+
+      let msg = "", data = null;
+      if (targetMod.type === "wires") {
+        if (targetMod.orderedSeq) {
+          const idx = targetMod.orderedSeq[targetMod.orderStep];
+          data = [idx];
+          msg = `HINT [WIRES]: CUT THE ${targetMod.wires[idx].volts}V (${targetMod.wires[idx].color.id}) WIRE NEXT!`;
+        } else {
+          const rem = [...targetMod.targets].filter((i) => !targetMod.wires[i].cut);
+          data = rem;
+          msg = `HINT [WIRES]: CUT ${rem.map((i) => `${targetMod.wires[i].volts}V ${targetMod.wires[i].color.id}`).join(" + ")}`;
+        }
+      } else if (targetMod.type === "gridlock") {
+        const badIdx = targetMod.tiles.findIndex((t) => t.onPath && (t.kind === "straight" ? (t.rot % 2 !== t.targetRot % 2) : (t.rot !== t.targetRot)));
+        data = badIdx;
+        msg = badIdx >= 0 ? `HINT [CONDUIT]: TAP THE GLOWING CYAN TILE TO ALIGN THE PATH!` : `HINT [CONDUIT]: AVOID LIGHTING THE RED X SHORT PAD!`;
+      } else if (targetMod.type === "keypad") {
+        const nextD = targetMod.code[targetMod.entered.length];
+        data = nextD;
+        msg = `HINT [CIPHER PAD]: NEXT DIGIT TO PRESS IS "${nextD}" (FULL: ${targetMod.code.join("")})`;
+      } else if (targetMod.type === "switches") {
+        const bits = [8, 4, 2, 1].filter((b) => (targetMod.target & b) !== 0);
+        data = targetMod.target;
+        msg = `HINT [BINARY]: FLIP ${bits.join(" + ")} UP (= ${targetMod.target}), THEN TAP SET VALUE`;
+      } else if (targetMod.type === "patchbay") {
+        const li = targetMod.plugged.findIndex((v) => v === -1);
+        const ri = targetMod.targetMap[li];
+        data = { li, ri };
+        msg = `HINT [PATCHBAY]: CONNECT LEFT "${targetMod.leftLabels[li].txt}" → RIGHT "${targetMod.rightLabels[ri].txt}"`;
+      } else if (targetMod.type === "breaker") {
+        data = targetMod.sampleSol;
+        msg = `HINT [LOAD RAILS]: SET A:${targetMod.sampleSol[0]}, B:${targetMod.sampleSol[1]}, C:${targetMod.sampleSol[2]}`;
+      } else if (targetMod.type === "memory") {
+        data = targetMod.targetPos;
+        msg = `HINT [MEMORY]: TAP POSITION P${targetMod.targetPos + 1} (NUMBER "${targetMod.labels[targetMod.targetPos]}")`;
+      } else if (targetMod.type === "morse") {
+        data = targetMod.target;
+        msg = `HINT [SIGNAL LAMP]: DECODED CALLSIGN IS "${targetMod.target}"!`;
+      } else if (targetMod.type === "dial") {
+        const fDir = targetMod.value < targetMod.target ? "RIGHT ►" : "◄ LEFT";
+        const aDir = targetMod.amp < targetMod.targetAmp ? "RIGHT ►" : "◄ LEFT";
+        data = true;
+        msg = targetMod.dual ? `HINT [SCOPE]: DRAG FREQ ${fDir} | AMP ${aDir}` : `HINT [SCOPE]: DRAG FREQ DIAL ${fDir}`;
+      } else if (targetMod.type === "valve") {
+        const dir = targetMod.pressure > targetMod.bandMax ? "HOLD BLEED -" : "HOLD PUMP +";
+        data = targetMod.pressure > targetMod.bandMax ? -1 : 1;
+        msg = `HINT [PRESSURE]: ${dir} UNTIL NEEDLE STAYS IN GREEN!`;
+      }
+
+      G.activeHint = { mod: targetMod, data, timer: 6.5 };
+      showHintToast(msg, 5200);
+    }
+
+    /* =========================================================================
+       LEVEL START, MODULE CLEAR, LEVEL CLEAR & END SCREEN
+    ========================================================================= */
+    function getVoltMultiplier() {
+      return DIFFS[G.difficulty].voltMult * (1 + SAVE.upgrades.volts * 0.25) * (SAVE.equippedSkin === "crimson" ? 1.25 : 1.0) * (G.levelNum === 5 ? 2.0 : 1.0);
+    }
+
+    function startLevel(num = G.selectedLevel) {
+      SFX.init();
+      SFX.latchOpen();
+      const skin = getSkin();
+      rebuildSteelTexture(skin);
+
+      const lvlCfg = LEVELS[Math.max(0, Math.min(LEVELS.length - 1, num - 1))];
+      const diff = DIFFS[G.difficulty];
+      const skinTime = skin.id === "hazmat" ? 6 : (skin.id === "gold" ? 10 : 0);
+      const baseTime = Math.round(lvlCfg.baseTime * diff.timeMult) + SAVE.upgrades.clock * 10 + skinTime;
+      const skinFuses = skin.id === "gold" ? 1 : 0;
+      const maxStrikes = G.difficulty === "onelife" ? 1 : Math.min(5, diff.strikes + SAVE.upgrades.fuses + skinFuses);
+      const startHints = 2 + SAVE.upgrades.hints + (skin.id === "cobalt" ? 1 : 0);
+
+      G.mode = "PLAYING";
+      G.selectedLevel = lvlCfg.num;
+      G.strikes = 0;
+      G.maxStrikes = maxStrikes;
+      G.hintsLeft = startHints;
+      G.hintsUsed = 0;
+      G.activeHint = null;
+      G.timeMax = baseTime;
+      G.timeLeft = baseTime;
+      G.score = 0;
+      G.voltsEarned = 0;
+      G.combo = 1.0;
+      G.lastWholeSec = Math.ceil(baseTime);
+
+      document.getElementById("homeOverlay").classList.add("closed");
+      document.getElementById("ovEnd").classList.remove("open");
+      document.getElementById("ovUpgrades").classList.remove("open");
+      document.getElementById("ovTrophies").classList.remove("open");
+      document.getElementById("btnHint").classList.remove("hidden");
+      document.getElementById("btnMenuTop").classList.remove("hidden");
+      updateHintButtonUI();
+
+      buildLevel(lvlCfg.num);
+      showStamp(`LEVEL 0${lvlCfg.num}: ${lvlCfg.name}`, `SN ${G.spec.sn}  |  BAT ${G.spec.bat}  |  ${G.modules.length} MODULES`, "", 1050);
+    }
+
+    function returnToHome() {
+      SFX.setSteam(false);
+      G.mode = "HOME";
+      G.activeHint = null;
+      document.getElementById("ovEnd").classList.remove("open");
+      document.getElementById("btnHint").classList.add("hidden");
+      document.getElementById("btnMenuTop").classList.add("hidden");
+      document.getElementById("homeOverlay").classList.remove("closed");
+      renderHomeUI();
+      resize();
+    }
+
+    function registerStrike(reason, mod = null) {
+      if (G.mode !== "PLAYING") return;
+      G.strikes++; G.combo = 1.0; G.shake = 18; G.flashColor = "#ef4444"; G.flashAlpha = 0.52;
+      if (mod) {
+        mod.errFlash = 1.0;
+        const cx = mod.rect.x + mod.rect.w * 0.5, cy = mod.rect.y + mod.rect.h * 0.48;
+        spawnSparks(cx, cy, "#ff5252", 28);
+        spawnRing(cx, cy, "#ef4444", 85);
+        spawnPopup(cx, mod.rect.y + 42, "-4.0s", "#ff7373");
+      }
+      SFX.strikeBuzz();
+      if (G.strikes >= G.maxStrikes) finishLevel(false, reason);
+      else { G.timeLeft = Math.max(1.5, G.timeLeft - 4); showStamp(`STRIKE ${G.strikes}/${G.maxStrikes}`, reason, "bad", 850); }
+    }
+
+    function markModuleSolved(mod) {
+      if (mod.solved) return;
+      mod.solved = true; SFX.setSteam(false); SFX.moduleClear(G.combo);
+      if (G.activeHint && G.activeHint.mod === mod) G.activeHint = null;
+
+      const pts = Math.round(250 * G.combo * DIFFS[G.difficulty].scoreMult);
+      const volts = Math.round(14 * getVoltMultiplier());
+      G.score += pts;
+      G.voltsEarned += volts;
+      G.combo = Math.min(4.0, +(G.combo + 0.4).toFixed(2));
+
+      // BIG CELEBRATION GRAPHICS ON MODULE CLEAR!!
+      const skin = getSkin();
+      G.flashColor = "#22c55e"; G.flashAlpha = 0.24; G.shake = 7;
+      const cx = mod.rect.x + mod.rect.w * 0.5, cy = mod.rect.y + mod.rect.h * 0.5;
+      spawnRing(cx, cy, "#4ade80", Math.max(mod.rect.w, mod.rect.h) * 0.55);
+      spawnRing(cx, cy, skin.spark, Math.max(mod.rect.w, mod.rect.h) * 0.35);
+      spawnModuleGlint(mod.rect);
+      spawnSparks(cx, cy, "#4ade80", 26);
+      spawnSparks(cx, cy, skin.spark, 18);
+      spawnPopup(cx, mod.rect.y + 40, `+${pts} PTS`, "#86efac");
+      spawnPopup(cx, mod.rect.y + 60, `+${volts}⚡`, "#fde68a");
+
+      if (G.modules.every((m) => m.solved)) {
+        G.chassisSweep = 1.0;
+        finishLevel(true, "ALL MODULES DISARMED");
+      }
+    }
+
+    function finishLevel(won, reason) {
+      G.mode = won ? "WON" : "LOST";
+      SFX.setSteam(false);
+      updateHintButtonUI();
+      const lvlCfg = LEVELS[G.levelNum - 1];
+
+      if (won) {
+        SFX.levelWinFanfare();
+        const speedPts = Math.round(G.timeLeft * 20);
+        const clearVolts = Math.round(lvlCfg.voltBonus * getVoltMultiplier());
+        G.score += 600 + speedPts;
+        G.voltsEarned += clearVolts;
+        SAVE.volts += G.voltsEarned;
+        if (G.score > SAVE.bestScore) SAVE.bestScore = G.score;
+        if (G.levelNum >= SAVE.unlockedLevel && G.levelNum < 5) SAVE.unlockedLevel = G.levelNum + 1;
+
+        const grade = (G.strikes === 0 && G.timeLeft >= G.timeMax * 0.35) ? "S" : (G.strikes <= 1 ? "A" : "B");
+        const rankOrder = { S: 3, A: 2, B: 1 };
+        const prev = SAVE.levelGrades[String(G.levelNum)];
+        if (!prev || rankOrder[grade] > (rankOrder[prev] || 0)) SAVE.levelGrades[String(G.levelNum)] = grade;
+        persistSave();
+
+        // Check Trophy Unlocks!
+        if (G.levelNum >= 1) unlockTrophy("first_clear");
+        if (G.strikes === 0) unlockTrophy("flawless");
+        if (G.levelNum >= 2 && G.hintsUsed === 0) unlockTrophy("no_hints");
+        if (G.timeLeft >= 35) unlockTrophy("speedster");
+        if (G.levelNum >= 3) unlockTrophy("level3");
+        if (G.levelNum >= 5) unlockTrophy("boss_win");
+        if (G.difficulty === "expert" || G.difficulty === "onelife") unlockTrophy("expert_win");
+
+        // Fireworks burst across chassis!
+        const { x, y, w, h } = G.chassis;
+        for (let i = 0; i < 4; i++) {
+          const fx = x + w * (0.2 + i * 0.2), fy = y + h * (0.3 + (i % 2) * 0.3);
+          spawnRing(fx, fy, i % 2 === 0 ? "#4ade80" : "#fbbf24", 120);
+          spawnSparks(fx, fy, i % 2 === 0 ? "#86efac" : "#fde68a", 30);
+        }
+
+        document.getElementById("endPanel").className = "metal-panel ok";
+        document.getElementById("endTag").textContent = `LEVEL 0${G.levelNum}: ${lvlCfg.name}  |  ${DIFFS[G.difficulty].label}`;
+        document.getElementById("endTitle").textContent = G.levelNum === 5 ? "BLACKBOX CLEARED!" : "LEVEL CLEAR!";
+        document.getElementById("endReason").textContent = G.levelNum === 5 ? "ALL 5 LEVELS CONQUERED!" : reason;
+        document.getElementById("endRank").textContent = grade;
+        const pBtn = document.getElementById("btnEndPrimary");
+        pBtn.className = "btn-primary green";
+        pBtn.textContent = G.levelNum < 5 ? `LEVEL 0${G.levelNum + 1} →` : "REPLAY LEVEL 5";
+      } else {
+        SFX.detonate();
+        G.shake = 26; G.flashColor = "#ff6a2b"; G.flashAlpha = 0.92;
+        spawnSparks(W * 0.5, H * 0.5, "#fbbf24", 60);
+        spawnSparks(W * 0.5, H * 0.5, "#ef4444", 45);
+        // Still award partial Volts for modules cleared so every run feels rewarding!
+        if (G.voltsEarned > 0) { SAVE.volts += G.voltsEarned; persistSave(); }
+
+        document.getElementById("endPanel").className = "metal-panel boom";
+        document.getElementById("endTag").textContent = `LEVEL 0${G.levelNum}: ${lvlCfg.name}  |  ${DIFFS[G.difficulty].label}`;
+        document.getElementById("endTitle").textContent = reason === "TIME'S UP." ? "TIME'S UP." : "BOOM.";
+        document.getElementById("endReason").textContent = reason;
+        document.getElementById("endRank").textContent = "F";
+        const pBtn = document.getElementById("btnEndPrimary");
+        pBtn.className = "btn-primary";
+        pBtn.textContent = "RETRY LEVEL";
+      }
+
+      document.getElementById("stVolts").textContent = `+${G.voltsEarned}⚡`;
+      document.getElementById("stTime").textContent = `${G.timeLeft.toFixed(1)}s`;
+      document.getElementById("stPts").textContent = G.score;
+      setTimeout(() => document.getElementById("ovEnd").classList.add("open"), won ? 550 : 620);
+    }
+
+    /* =========================================================================
+       MODULE GEOMETRY HELPERS (GENEROUS HITBOXES ON DESKTOP + MOBILE!)
+    ========================================================================= */
+    const hitRect = (px, py, r, pad = 0) => px >= r.x - pad && px <= r.x + r.w + pad && py >= r.y - pad && py <= r.y + r.h + pad;
+    function segIntersect(ax, ay, bx, by, cx, cy, dx, dy) {
+      const ccw = (p1x, p1y, p2x, p2y, p3x, p3y) => (p3y - p1y) * (p2x - p1x) > (p2y - p1y) * (p3x - p1x);
+      return (ccw(ax, ay, cx, cy, dx, dy) !== ccw(bx, by, cx, cy, dx, dy)) && (ccw(ax, ay, bx, by, cx, cy) !== ccw(ax, ay, bx, by, dx, dy));
+    }
+
+    function getWireGeometry(mod, idx) {
+      const r = mod.rect, n = mod.wires.length;
+      const topY = r.y + 58, botY = r.y + r.h - 10;
+      const y = topY + ((idx + 0.5) / n) * (botY - topY);
+      return { x1: r.x + 22, y1: y, x2: r.x + r.w - 22, y2: y };
+    }
+
+    function getGridlockLayout(mod) {
+      const { x, y, w, h } = mod.rect;
+      const padX = Math.max(26, w * 0.14);
+      const availW = w - padX * 2, availH = h - 46;
+      const size = Math.max(28, Math.min(availW / 3, availH / 3, 64));
+      const gridW = size * 3, gridH = size * 3;
+      const gx = x + (w - gridW) * 0.5, gy = y + 34 + (h - 42 - gridH) * 0.5;
+      return { gx, gy, size, gridW, gridH };
+    }
+
+    function getKeypadLayout(mod) {
+      const { x, y, w, h } = mod.rect;
+      const lcdH = 26, lcdY = y + 34;
+      const gridTop = lcdY + lcdH + 7;
+      const gridH = Math.max(66, y + h - gridTop - 9);
+      const gridW = Math.min(w - 22, gridH * 1.52);
+      const gridX = x + (w - gridW) * 0.5;
+      const gap = 5, kw = (gridW - gap * 2) / 3, kh = (gridH - gap * 2) / 3;
+      const keys = [];
+      for (let i = 0; i < 9; i++) keys.push({ digit: i + 1, x: gridX + (i % 3) * (kw + gap), y: gridTop + Math.floor(i / 3) * (kh + gap), w: kw, h: kh });
+      return { lcdX: gridX, lcdY, lcdW: gridW, lcdH, keys };
+    }
+
+    function getSwitchLayout(mod) {
+      const { x, y, w, h } = mod.rect;
+      const bannerY = y + 33, bannerH = 21;
+      const btnH = Math.min(32, Math.max(25, h * 0.15));
+      const btnW = Math.min(144, w - 22);
+      const btnRect = { x: x + (w - btnW) * 0.5, y: y + h - btnH - 8, w: btnW, h: btnH };
+      const swTop = bannerY + bannerH + 8;
+      const swH = Math.max(44, Math.min(82, btnRect.y - swTop - 20));
+      const pad = 10, gap = Math.min(10, Math.max(5, w * 0.03));
+      const swW = (w - pad * 2 - gap * 3) / 4;
+      const switches = [];
+      for (let i = 0; i < 4; i++) switches.push({ x: x + pad + i * (swW + gap), y: swTop, w: swW, h: swH, bit: 8 >> i });
+      return { bannerY, bannerH, switches, btnRect };
+    }
+
+    function getDialLayout(mod) {
+      const { x, y, w, h } = mod.rect;
+      const crtX = x + 10, crtY = y + 34, crtW = w - 20;
+      const crtH = Math.max(34, Math.min(72, (h - 50) * 0.36));
+      const labelH = 16, topGap = 10;
+      const availH = Math.max(44, (y + h - labelH - 6) - (crtY + crtH + topGap));
+      const cy = crtY + crtH + topGap + availH * 0.5;
+      if (mod.dual) {
+        const rad = Math.max(16, Math.min(w * 0.16, (availH * 0.5) - 6, 36));
+        return { crtX, crtY, crtW, crtH, rad, labelY: y + h - 7, dials: [{ id: "freq", label: "FREQ", cx: x + w * 0.30, cy }, { id: "amp", label: "AMP", cx: x + w * 0.70, cy }] };
+      }
+      const rad = Math.max(18, Math.min(w * 0.21, (availH * 0.5) - 6, 40));
+      return { crtX, crtY, crtW, crtH, rad, labelY: y + h - 7, dials: [{ id: "freq", label: "FREQ", cx: x + w * 0.5, cy }] };
+    }
+
+    function getPatchbayLayout(mod) {
+      const { x, y, w, h } = mod.rect;
+      const topY = y + 40, botY = y + h - 14;
+      const lx = x + Math.max(36, w * 0.24);
+      const rx = x + w - Math.max(36, w * 0.24);
+      const rad = Math.min(14, Math.max(10, (botY - topY) / (mod.count * 2.6)));
+      const leftJacks = [], rightJacks = [];
+      for (let i = 0; i < mod.count; i++) {
+        const jy = topY + ((i + 0.5) / mod.count) * (botY - topY);
+        leftJacks.push({ x: lx, y: jy, r: rad, hit: { x: x + 6, y: jy - rad - 8, w: lx - x + rad + 12, h: (rad + 8) * 2 } });
+        rightJacks.push({ x: rx, y: jy, r: rad, hit: { x: rx - rad - 12, y: jy - rad - 8, w: (x + w - 6) - (rx - rad - 12), h: (rad + 8) * 2 } });
+      }
+      return { leftJacks, rightJacks, rad };
+    }
+
+    function getBreakerLayout(mod) {
+      const { x, y, w, h } = mod.rect;
+      const top = y + 44, bot = y + h - 24;
+      const trackH = Math.max(60, bot - top);
+      const trackW = Math.min(34, Math.max(20, w * 0.13));
+      const xs = [x + w * 0.24, x + w * 0.50, x + w * 0.76];
+      const rails = xs.map((cx, i) => ({
+        idx: i, label: ["A", "B", "C"][i],
+        cx, tx: cx - trackW * 0.5, top, bot, trackW, trackH,
+        handleY: bot - (mod.levels[i] / 5) * trackH,
+        colRect: { x: cx - w * 0.14, y: top - 14, w: w * 0.28, h: trackH + 34 }
+      }));
+      return { rails, top, bot, trackH };
+    }
+
+    function getMemoryLayout(mod) {
+      const { x, y, w, h } = mod.rect;
+      const lcdX = x + 10, lcdY = y + 34, lcdW = w - 20, lcdH = 26;
+      const top = lcdY + lcdH + 14;
+      const pad = 10, gap = Math.min(10, Math.max(5, w * 0.03));
+      const bw = (w - pad * 2 - gap * 3) / 4;
+      const bh = Math.max(44, Math.min(72, y + h - top - 22));
+      const by = top + (y + h - top - 16 - bh) * 0.5;
+      const btns = [];
+      for (let i = 0; i < 4; i++) btns.push({ pos: i, label: mod.labels[i], x: x + pad + i * (bw + gap), y: by, w: bw, h: bh });
+      return { lcdX, lcdY, lcdW, lcdH, btns };
+    }
+
+    function getValveLayout(mod) {
+      const { x, y, w, h } = mod.rect;
+      const bh = Math.min(40, Math.max(30, h * 0.22));
+      const gap = 8, pad = 12;
+      const bw = (w - pad * 2 - gap) / 2;
+      const by = y + h - bh - 10;
+      const bleedBtn = { x: x + pad, y: by, w: bw, h: bh };
+      const pumpBtn  = { x: x + pad + bw + gap, y: by, w: bw, h: bh };
+      const gRad = Math.min(w * 0.28, (by - (y + 34)) * 0.62, 54);
+      const gcx = x + w * 0.5, gcy = y + 34 + (by - (y + 34)) * 0.62;
+      return { bleedBtn, pumpBtn, gcx, gcy, gRad };
+    }
+
+    function getMorseLayout(mod) {
+      const { x, y, w, h } = mod.rect;
+      const lampY = y + 48, legendY = y + 72;
+      const gridTop = legendY + 24, gridH = Math.max(54, y + h - gridTop - 10);
+      const pad = 10, gap = 7;
+      const bw = (w - pad * 2 - gap) / 2, bh = (gridH - gap) / 2;
+      const opts = mod.options.map((code, i) => ({ code, x: x + pad + (i % 2) * (bw + gap), y: gridTop + Math.floor(i / 2) * (bh + gap), w: bw, h: bh }));
+      return { lampY, legendY, opts };
+    }
+
+    /* =========================================================================
+       LIVE HOVER HIT-TESTING (DYNAMIC CURSOR + VISUAL FEEDBACK ON EVERY PIXEL!)
+    ========================================================================= */
+    function updateHover(x, y) {
+      G.hover = { mod: null, kind: "", idx: -1 };
+      if (G.mode !== "PLAYING") { canvas.style.cursor = "default"; return; }
+
+      if (G.overheatActive && hitRect(x, y, G.ventBtnRect)) {
+        G.hover = { mod: null, kind: "vent", idx: 0 };
+        canvas.style.cursor = "pointer";
+        return;
+      }
+
+      for (const mod of G.modules) {
+        if (mod.solved || !hitRect(x, y, mod.rect)) continue;
+        if (mod.type === "wires") {
+          for (const w of mod.wires) {
+            if (w.cut) continue;
+            const g = getWireGeometry(mod, w.idx);
+            if (x >= g.x1 - 18 && x <= g.x2 + 18 && Math.abs(y - g.y1) <= 22) {
+              G.hover = { mod, kind: "wire", idx: w.idx }; canvas.style.cursor = "pointer"; return;
+            }
+          }
+        } else if (mod.type === "gridlock") {
+          const gl = getGridlockLayout(mod);
+          const c = Math.floor((x - gl.gx) / gl.size), r = Math.floor((y - gl.gy) / gl.size);
+          if (c >= 0 && c < 3 && r >= 0 && r < 3) {
+            G.hover = { mod, kind: "tile", idx: r * 3 + c }; canvas.style.cursor = "pointer"; return;
+          }
+        } else if (mod.type === "keypad") {
+          const kl = getKeypadLayout(mod);
+          for (const k of kl.keys) if (hitRect(x, y, k, 2)) {
+            G.hover = { mod, kind: "key", idx: k.digit }; canvas.style.cursor = "pointer"; return;
+          }
+        } else if (mod.type === "switches") {
+          const sl = getSwitchLayout(mod);
+          if (hitRect(x, y, sl.btnRect, 3)) { G.hover = { mod, kind: "commit", idx: 0 }; canvas.style.cursor = "pointer"; return; }
+          for (let i = 0; i < 4; i++) if (hitRect(x, y, sl.switches[i], 3)) {
+            G.hover = { mod, kind: "switch", idx: i }; canvas.style.cursor = "pointer"; return;
+          }
+        } else if (mod.type === "dial") {
+          G.hover = { mod, kind: "dial", idx: 0 }; canvas.style.cursor = G.pointer.down ? "grabbing" : "grab"; return;
+        } else if (mod.type === "patchbay") {
+          const pl = getPatchbayLayout(mod);
+          for (let i = 0; i < pl.leftJacks.length; i++) if (hitRect(x, y, pl.leftJacks[i].hit)) {
+            G.hover = { mod, kind: "patchL", idx: i }; canvas.style.cursor = "pointer"; return;
+          }
+          for (let i = 0; i < pl.rightJacks.length; i++) if (hitRect(x, y, pl.rightJacks[i].hit)) {
+            G.hover = { mod, kind: "patchR", idx: i }; canvas.style.cursor = "pointer"; return;
+          }
+        } else if (mod.type === "breaker") {
+          const bl = getBreakerLayout(mod);
+          for (const r of bl.rails) if (hitRect(x, y, r.colRect)) {
+            G.hover = { mod, kind: "rail", idx: r.idx }; canvas.style.cursor = "ns-resize"; return;
+          }
+        } else if (mod.type === "memory") {
+          const ml = getMemoryLayout(mod);
+          for (const b of ml.btns) if (hitRect(x, y, b, 2)) {
+            G.hover = { mod, kind: "mem", idx: b.pos }; canvas.style.cursor = "pointer"; return;
+          }
+        } else if (mod.type === "valve") {
+          const vl = getValveLayout(mod);
+          if (hitRect(x, y, vl.bleedBtn, 3)) { G.hover = { mod, kind: "valve", idx: -1 }; canvas.style.cursor = "pointer"; return; }
+          if (hitRect(x, y, vl.pumpBtn, 3))  { G.hover = { mod, kind: "valve", idx: 1 };  canvas.style.cursor = "pointer"; return; }
+        } else if (mod.type === "morse") {
+          const ml = getMorseLayout(mod);
+          for (let i = 0; i < ml.opts.length; i++) if (hitRect(x, y, ml.opts[i], 2)) {
+            G.hover = { mod, kind: "morse", idx: i }; canvas.style.cursor = "pointer"; return;
+          }
+        }
+      }
+      canvas.style.cursor = "default";
+    }
+
+    /* =========================================================================
+       DIRECT TACTILE INPUT (ZERO DEAD ZONES!)
+    ========================================================================= */
+    function tryCutWire(mod, w, hitX, hitY) {
+      if (w.cut || mod.solved) return;
+      w.cut = true; w.recoil = 1.0;
+
+      if (mod.orderedSeq) {
+        if (w.idx === mod.orderedSeq[mod.orderStep]) {
+          SFX.wireSnip(true); spawnSparks(hitX, hitY, "#fde68a", 20); spawnRing(hitX, hitY, "#fde68a", 45);
+          mod.orderStep++;
+          if (mod.orderStep >= mod.orderedSeq.length) markModuleSolved(mod);
+        } else {
+          SFX.wireSnip(false); spawnSparks(hitX, hitY, "#ff5252", 24);
+          w.cut = false;
+          registerStrike("WRONG ORDER", mod);
+        }
+        return;
+      }
+
+      const isRight = mod.targets.has(w.idx);
+      SFX.wireSnip(isRight);
+      spawnSparks(hitX, hitY, isRight ? "#fde68a" : "#ff5252", 22);
+      if (isRight) spawnRing(hitX, hitY, "#fde68a", 46);
+      if (!isRight) { registerStrike(`WRONG WIRE (${w.volts}V)`, mod); return; }
+      let allDone = true;
+      mod.targets.forEach((ti) => { if (!mod.wires[ti].cut) allDone = false; });
+      if (allDone) markModuleSolved(mod);
+    }
+
+    function tryConnectPatch(mod, li, ri) {
+      if (mod.plugged[li] >= 0 || mod.plugged.includes(ri)) return;
+      const pl = getPatchbayLayout(mod);
+      if (mod.targetMap[li] === ri) {
+        mod.plugged[li] = ri;
+        mod.selectedSide = ""; mod.selectedIdx = -1;
+        SFX.plugClunk(true);
+        spawnSparks(pl.rightJacks[ri].x, pl.rightJacks[ri].y, "#86efac", 16);
+        spawnRing(pl.rightJacks[ri].x, pl.rightJacks[ri].y, "#4ade80", 42);
+        if (mod.plugged.every((v) => v >= 0)) markModuleSolved(mod);
+      } else {
+        mod.selectedSide = ""; mod.selectedIdx = -1;
+        SFX.plugClunk(false);
+        registerStrike("BAD PATCH", mod);
+      }
+    }
+
+    canvas.addEventListener("pointerdown", (e) => {
+      if (G.mode !== "PLAYING") return;
+      SFX.init();
+      canvas.setPointerCapture(e.pointerId);
+      const rect = canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left, y = e.clientY - rect.top;
+      G.pointer.down = true; G.pointer.x = x; G.pointer.y = y; G.pointer.px = x; G.pointer.py = y;
+      G.pointer.activeMod = null; G.pointer.dragType = null; G.pointer.dragIdx = -1;
+      G.pointer.trail = [{ x, y, life: 1 }];
+
+      // 1. Overheat VENT button
+      if (G.overheatActive && hitRect(x, y, G.ventBtnRect, 4)) {
+        G.overheatActive = false; G.overheatTimer = 0;
+        const cryoMult = 1 + SAVE.upgrades.cryo * 0.22;
+        const bonus = 3.5 + SAVE.upgrades.cryo * 1.5;
+        G.nextOverheatIn = LEVELS[G.levelNum - 1].overheat * cryoMult;
+        G.timeLeft = Math.min(130, G.timeLeft + bonus); G.score += 120;
+        SFX.setSteam(true); setTimeout(() => SFX.setSteam(false), 240); SFX.switchSnap(true);
+        const vx = G.ventBtnRect.x + G.ventBtnRect.w * 0.5, vy = G.ventBtnRect.y + 12;
+        spawnSteam(vx, vy, 16); spawnRing(vx, vy + 16, "#86efac", 60);
+        spawnPopup(vx, vy + 24, `+${bonus.toFixed(1)}s`, "#86efac");
+        return;
+      }
+
+      // 2. Active hardware modules
+      for (const mod of G.modules) {
+        if (mod.solved || !hitRect(x, y, mod.rect)) continue;
+        G.pointer.activeMod = mod;
+
+        if (mod.type === "wires") {
+          G.pointer.dragType = "slice";
+          for (const w of mod.wires) {
+            if (w.cut) continue;
+            const g = getWireGeometry(mod, w.idx);
+            if (x >= g.x1 - 18 && x <= g.x2 + 18 && Math.abs(y - g.y1) <= 22) {
+              G.pointer.tapWire = { mod, w, x, y, moved: false }; break;
+            }
+          }
+        } else if (mod.type === "gridlock") {
+          const gl = getGridlockLayout(mod);
+          const col = Math.floor((x - gl.gx) / gl.size), row = Math.floor((y - gl.gy) / gl.size);
+          if (col >= 0 && col < 3 && row >= 0 && row < 3) {
+            const tile = mod.tiles[row * 3 + col];
+            tile.rot = (tile.rot + 1) % 4;
+            SFX.switchSnap(true);
+            solveGridEnergy(mod);
+            if (mod.outLit && !mod.shortHit) markModuleSolved(mod);
+          }
+        } else if (mod.type === "keypad") {
+          const kl = getKeypadLayout(mod);
+          for (const k of kl.keys) {
+            if (hitRect(x, y, k, 3)) {
+              mod.lastPressDigit = k.digit; mod.pressFlash = 1.0;
+              SFX.keypadBeep(k.digit);
+              if (k.digit === mod.code[mod.entered.length]) {
+                mod.entered.push(k.digit);
+                spawnRing(k.x + k.w * 0.5, k.y + k.h * 0.5, "#4ade80", 28);
+                if (mod.entered.length >= mod.code.length) markModuleSolved(mod);
+              } else {
+                mod.entered = [];
+                registerStrike("WRONG PIN", mod);
+              }
+              return;
+            }
+          }
+        } else if (mod.type === "switches") {
+          const sl = getSwitchLayout(mod);
+          if (hitRect(x, y, sl.btnRect, 4)) {
+            const val = (mod.states[0] ? 8 : 0) + (mod.states[1] ? 4 : 0) + (mod.states[2] ? 2 : 0) + (mod.states[3] ? 1 : 0);
+            if (val === mod.target) markModuleSolved(mod);
+            else registerStrike(`GOT ${val}, NEED ${mod.target}`, mod);
+            return;
+          }
+          for (let i = 0; i < 4; i++) {
+            if (hitRect(x, y, sl.switches[i], 4)) {
+              mod.states[i] = !mod.states[i];
+              SFX.switchSnap(mod.states[i]);
+              return;
+            }
+          }
+        } else if (mod.type === "dial") {
+          const dl = getDialLayout(mod);
+          let bestIdx = 0, bestDist = 9999;
+          dl.dials.forEach((d, idx) => { const dist = Math.hypot(x - d.cx, y - d.cy); if (dist < bestDist) { bestDist = dist; bestIdx = idx; } });
+          G.pointer.dragType = "dial";
+          G.pointer.dragIdx = bestIdx;
+          G.pointer.dialMoved = false;
+          G.pointer.dialStartX = x; G.pointer.dialStartY = y;
+        } else if (mod.type === "patchbay") {
+          const pl = getPatchbayLayout(mod);
+          // Check LEFT jacks & labels
+          for (let i = 0; i < pl.leftJacks.length; i++) {
+            if (mod.plugged[i] === -1 && hitRect(x, y, pl.leftJacks[i].hit)) {
+              if (mod.selectedSide === "R" && mod.selectedIdx >= 0) {
+                tryConnectPatch(mod, i, mod.selectedIdx);
+                return;
+              }
+              G.pointer.dragType = "patch";
+              mod.draggingSide = "L"; mod.draggingIdx = i; mod.dragX = x; mod.dragY = y;
+              mod.selectedSide = "L"; mod.selectedIdx = i;
+              SFX.plugClunk(true);
+              return;
+            }
+          }
+          // Check RIGHT jacks & labels!
+          for (let i = 0; i < pl.rightJacks.length; i++) {
+            if (!mod.plugged.includes(i) && hitRect(x, y, pl.rightJacks[i].hit)) {
+              if (mod.selectedSide === "L" && mod.selectedIdx >= 0) {
+                tryConnectPatch(mod, mod.selectedIdx, i);
+                return;
+              }
+              G.pointer.dragType = "patch";
+              mod.draggingSide = "R"; mod.draggingIdx = i; mod.dragX = x; mod.dragY = y;
+              mod.selectedSide = "R"; mod.selectedIdx = i;
+              SFX.plugClunk(true);
+              return;
+            }
+          }
+        } else if (mod.type === "breaker") {
+          const bl = getBreakerLayout(mod);
+          let bestIdx = 0, bestD = 9999;
+          bl.rails.forEach((r) => { const d = Math.abs(x - r.cx); if (d < bestD) { bestD = d; bestIdx = r.idx; } });
+          G.pointer.dragType = "breaker";
+          G.pointer.dragIdx = bestIdx;
+          const r = bl.rails[bestIdx];
+          const lvlVal = Math.max(0, Math.min(5, Math.round(((r.bot - y) / r.trackH) * 5)));
+          if (lvlVal !== mod.levels[bestIdx]) { mod.levels[bestIdx] = lvlVal; SFX.dialDetent(650 + lvlVal * 150); }
+        } else if (mod.type === "memory") {
+          const ml = getMemoryLayout(mod);
+          for (const b of ml.btns) {
+            if (hitRect(x, y, b, 3)) {
+              SFX.keypadBeep(b.label);
+              if (b.pos === mod.targetPos) {
+                mod.history.push({ pos: b.pos, label: b.label });
+                mod.stage++;
+                spawnSparks(b.x + b.w * 0.5, b.y + b.h * 0.5, "#86efac", 14);
+                spawnRing(b.x + b.w * 0.5, b.y + b.h * 0.5, "#4ade80", 36);
+                if (mod.stage >= 3) markModuleSolved(mod);
+                else buildMemoryStage(mod, mod.stage);
+              } else {
+                mod.stage = 0; mod.history = [];
+                buildMemoryStage(mod, 0);
+                registerStrike("MEMORY RESET", mod);
+              }
+              return;
+            }
+          }
+        } else if (mod.type === "valve") {
+          const vl = getValveLayout(mod);
+          if (hitRect(x, y, vl.bleedBtn, 4)) {
+            G.pointer.dragType = "valve"; mod.action = -1; SFX.setSteam(true); SFX.switchSnap(true);
+          } else if (hitRect(x, y, vl.pumpBtn, 4)) {
+            G.pointer.dragType = "valve"; mod.action = 1; SFX.switchSnap(true);
+          }
+        } else if (mod.type === "morse") {
+          const ml = getMorseLayout(mod);
+          for (const o of ml.opts) {
+            if (hitRect(x, y, o, 3)) {
+              SFX.keypadBeep(5);
+              if (o.code === mod.target) markModuleSolved(mod);
+              else registerStrike(`WRONG CODE (${o.code})`, mod);
+              return;
+            }
+          }
+        }
+        return;
+      }
+    });
+
+    canvas.addEventListener("pointermove", (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left, y = e.clientY - rect.top;
+      updateHover(x, y);
+
+      if (!G.pointer.down || G.mode !== "PLAYING") return;
+      const px = G.pointer.x, py = G.pointer.y;
+      G.pointer.px = px; G.pointer.py = py; G.pointer.x = x; G.pointer.y = y;
+
+      if (G.pointer.tapWire && Math.hypot(x - G.pointer.tapWire.x, y - G.pointer.tapWire.y) > 8) G.pointer.tapWire.moved = true;
+
+      const mod = G.pointer.activeMod;
+      if (!mod || mod.solved) return;
+
+      if (G.pointer.dragType === "slice") {
+        G.pointer.trail.push({ x, y, life: 1 });
+        if (G.pointer.trail.length > 14) G.pointer.trail.shift();
+        for (const w of mod.wires) {
+          if (w.cut) continue;
+          const g = getWireGeometry(mod, w.idx);
+          if (segIntersect(px, py, x, y, g.x1 - 10, g.y1, g.x2 + 10, g.y2)) tryCutWire(mod, w, x, g.y1);
+        }
+      } else if (G.pointer.dragType === "dial") {
+        if (Math.hypot(x - G.pointer.dialStartX, y - G.pointer.dialStartY) > 4) G.pointer.dialMoved = true;
+        // Supports BOTH horizontal AND vertical drag!
+        const delta = ((x - px) - (y - py) * 0.75) * 0.0044;
+        if (G.pointer.dragIdx === 0) {
+          mod.value = Math.max(0.02, Math.min(0.98, mod.value + delta));
+          mod.angleF = mod.value * Math.PI * 3.5;
+          const det = Math.floor(mod.value * 28);
+          if (det !== mod.lastDetentF) { mod.lastDetentF = det; SFX.dialDetent(Math.abs(mod.value - mod.target) <= mod.tolFreq ? 1520 : 840); }
+        } else {
+          mod.amp = Math.max(0.15, Math.min(0.98, mod.amp + delta));
+          mod.angleA = mod.amp * Math.PI * 3.5;
+          const det = Math.floor(mod.amp * 24);
+          if (det !== mod.lastDetentA) { mod.lastDetentA = det; SFX.dialDetent(Math.abs(mod.amp - mod.targetAmp) <= mod.tolAmp ? 1520 : 840); }
+        }
+      } else if (G.pointer.dragType === "patch" && mod.draggingIdx >= 0) {
+        mod.dragX = x; mod.dragY = y;
+      } else if (G.pointer.dragType === "breaker" && G.pointer.dragIdx >= 0) {
+        const bl = getBreakerLayout(mod);
+        const r = bl.rails[G.pointer.dragIdx];
+        const lvlVal = Math.max(0, Math.min(5, Math.round(((r.bot - y) / r.trackH) * 5)));
+        if (lvlVal !== mod.levels[G.pointer.dragIdx]) {
+          mod.levels[G.pointer.dragIdx] = lvlVal;
+          SFX.dialDetent(650 + lvlVal * 150);
+        }
+      }
+    });
+
+    function releasePointer() {
+      if (!G.pointer.down) return;
+      if (G.pointer.tapWire && !G.pointer.tapWire.moved && G.mode === "PLAYING") {
+        const { mod, w, x, y } = G.pointer.tapWire; tryCutWire(mod, w, x, y);
+      }
+      G.pointer.tapWire = null;
+
+      const mod = G.pointer.activeMod;
+      if (mod && !mod.solved) {
+        if (G.pointer.dragType === "valve") {
+          mod.action = 0; SFX.setSteam(false); SFX.switchSnap(false);
+        } else if (G.pointer.dragType === "dial" && !G.pointer.dialMoved) {
+          // Tap left/right of dial center nudges it cleanly!
+          const dl = getDialLayout(mod);
+          const d = dl.dials[G.pointer.dragIdx];
+          const step = G.pointer.x >= d.cx ? 0.055 : -0.055;
+          if (G.pointer.dragIdx === 0) { mod.value = Math.max(0.02, Math.min(0.98, mod.value + step)); mod.angleF = mod.value * Math.PI * 3.5; }
+          else { mod.amp = Math.max(0.15, Math.min(0.98, mod.amp + step)); mod.angleA = mod.amp * Math.PI * 3.5; }
+          SFX.dialDetent(1020);
+        } else if (G.pointer.dragType === "patch" && mod.draggingIdx >= 0) {
+          const pl = getPatchbayLayout(mod);
+          const side = mod.draggingSide, idx = mod.draggingIdx;
+          mod.draggingSide = ""; mod.draggingIdx = -1;
+          if (side === "L") {
+            for (let ri = 0; ri < pl.rightJacks.length; ri++) {
+              if (hitRect(mod.dragX, mod.dragY, pl.rightJacks[ri].hit)) { tryConnectPatch(mod, idx, ri); break; }
+            }
+          } else if (side === "R") {
+            for (let li = 0; li < pl.leftJacks.length; li++) {
+              if (hitRect(mod.dragX, mod.dragY, pl.leftJacks[li].hit)) { tryConnectPatch(mod, li, idx); break; }
+            }
+          }
+        }
+      }
+      G.pointer.down = false; G.pointer.activeMod = null; G.pointer.dragType = null; G.pointer.dragIdx = -1;
+    }
+    canvas.addEventListener("pointerup", releasePointer);
+    canvas.addEventListener("pointercancel", releasePointer);
+
+    /* =========================================================================
+       HARDWARE RENDERING FUNCTIONS (SKIN-THEMED + HOVER GLOW + HINT PULSE!)
+    ========================================================================= */
+    function isHintMod(mod) { return G.activeHint && G.activeHint.mod === mod && G.activeHint.timer > 0; }
+
+    function drawScrew(x, y, r = 4.5) {
+      ctx.save();
+      ctx.fillStyle = "#2b323b"; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "rgba(0,0,0,0.65)"; ctx.lineWidth = 1.2; ctx.stroke();
+      ctx.strokeStyle = "#0e1216"; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(x - r * 0.6, y - r * 0.4); ctx.lineTo(x + r * 0.6, y + r * 0.4); ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawModuleFrame(mod, t) {
+      const { x, y, w, h } = mod.rect;
+      const skin = getSkin();
+      const hinted = isHintMod(mod);
+      ctx.save();
+      ctx.fillStyle = mod.solved ? "#0c1d15" : "#0e1216";
+      ctx.beginPath(); ctx.roundRect(x, y, w, h, 6); ctx.fill();
+      ctx.strokeStyle = mod.errFlash > 0.05
+        ? `rgba(239, 68, 68, ${0.4 + mod.errFlash * 0.6})`
+        : hinted ? `rgba(56, 189, 248, ${0.55 + 0.4 * Math.sin(t * 9)})`
+        : mod.solved ? "rgba(34, 197, 94, 0.78)"
+        : "rgba(148, 163, 184, 0.25)";
+      ctx.lineWidth = mod.solved || hinted || mod.errFlash > 0.05 ? 2 : 1.2; ctx.stroke();
+
+      ctx.fillStyle = "rgba(255, 255, 255, 0.035)"; ctx.fillRect(x + 2, y + 2, w - 4, 26);
+      ctx.fillStyle = "rgba(0,0,0,0.45)"; ctx.fillRect(x + 2, y + 28, w - 4, 1);
+
+      const ledColor = mod.solved ? "#22c55e" : (mod.errFlash > 0.1 ? "#ef4444" : skin.trim);
+      ctx.fillStyle = ledColor; ctx.shadowColor = ledColor; ctx.shadowBlur = 8;
+      ctx.beginPath(); ctx.arc(x + 14, y + 15, 4, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
+
+      const compact = w < 220;
+      ctx.font = `800 ${compact ? 9.5 : 10.5}px ui-monospace, Menlo, monospace`; ctx.fillStyle = "#e2e8f0"; ctx.textAlign = "left";
+      ctx.fillText(mod.title, x + 24, y + 18.5);
+      ctx.font = `700 ${compact ? 8.5 : 9.5}px ui-monospace, Menlo, monospace`; ctx.fillStyle = mod.solved ? "#4ade80" : skin.trim; ctx.textAlign = "right";
+      ctx.fillText(mod.solved ? "CLEAR ✓" : mod.hint, x + w - 10, y + 18.5);
+      ctx.restore();
+    }
+
+    function drawWireModule(mod, t) {
+      drawModuleFrame(mod, t);
+      const { x, y, w } = mod.rect;
+      const compact = w < 220;
+      const hintSet = isHintMod(mod) && Array.isArray(G.activeHint.data) ? new Set(G.activeHint.data) : null;
+      ctx.save();
+      ctx.fillStyle = mod.solved ? "rgba(34,197,94,0.12)" : "rgba(245,158,11,0.14)";
+      ctx.strokeStyle = mod.solved ? "rgba(34,197,94,0.45)" : "rgba(245,158,11,0.45)";
+      ctx.lineWidth = 1; ctx.beginPath(); ctx.roundRect(x + 10, y + 32, w - 20, 20, 3); ctx.fill(); ctx.stroke();
+      ctx.font = `900 ${compact ? 9 : 10.5}px ui-monospace, Menlo, monospace`; ctx.fillStyle = mod.solved ? "#86efac" : "#fde68a"; ctx.textAlign = "center";
+      ctx.fillText(mod.solved ? "CIRCUIT SAFE" : mod.ruleText, x + w * 0.5, y + 45.5);
+
+      mod.wires.forEach((wire) => {
+        const g = getWireGeometry(mod, wire.idx), wy = g.y1;
+        const hov = G.hover.mod === mod && G.hover.kind === "wire" && G.hover.idx === wire.idx;
+        const hinted = hintSet && hintSet.has(wire.idx) && !wire.cut;
+
+        [g.x1, g.x2].forEach((tx, side) => {
+          ctx.fillStyle = "#475569"; ctx.beginPath(); ctx.arc(tx, wy, 6, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "#c49a52"; ctx.beginPath(); ctx.arc(tx, wy, 3.2, 0, Math.PI * 2); ctx.fill();
+          if (side === 0 && wire.marked && !wire.cut) {
+            const pulse = 0.5 + 0.5 * Math.sin(t * 10);
+            ctx.fillStyle = "#fbbf24"; ctx.shadowColor = "#fbbf24"; ctx.shadowBlur = 8 * pulse + 4;
+            ctx.beginPath(); ctx.arc(tx - 11, wy, 3.6, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
+          }
+        });
+        const bend = Math.sin(wire.idx * 1.7 + 0.6) * 4.5;
+        if (!wire.cut) {
+          if (hinted || hov) {
+            ctx.strokeStyle = hinted ? `rgba(56, 189, 248, ${0.55 + 0.35 * Math.sin(t * 10)})` : "rgba(255,255,255,0.28)";
+            ctx.lineWidth = hinted ? 14 : 12; ctx.lineCap = "round";
+            ctx.beginPath(); ctx.moveTo(g.x1, wy); ctx.quadraticCurveTo((g.x1 + g.x2) * 0.5, wy + bend, g.x2, wy); ctx.stroke();
+          }
+          ctx.strokeStyle = "rgba(0,0,0,0.6)"; ctx.lineWidth = 8; ctx.lineCap = "round";
+          ctx.beginPath(); ctx.moveTo(g.x1, wy + 2.5); ctx.quadraticCurveTo((g.x1 + g.x2) * 0.5, wy + bend + 2.5, g.x2, wy + 2.5); ctx.stroke();
+          ctx.strokeStyle = wire.color.dark; ctx.lineWidth = 7.5;
+          ctx.beginPath(); ctx.moveTo(g.x1, wy); ctx.quadraticCurveTo((g.x1 + g.x2) * 0.5, wy + bend, g.x2, wy); ctx.stroke();
+          ctx.strokeStyle = wire.color.hex; ctx.lineWidth = 5.2;
+          ctx.beginPath(); ctx.moveTo(g.x1, wy); ctx.quadraticCurveTo((g.x1 + g.x2) * 0.5, wy + bend, g.x2, wy); ctx.stroke();
+          ctx.strokeStyle = wire.color.hi; ctx.lineWidth = 1.4;
+          ctx.beginPath(); ctx.moveTo(g.x1 + 4, wy - 1.3); ctx.quadraticCurveTo((g.x1 + g.x2) * 0.5, wy + bend - 1.3, g.x2 - 4, wy - 1.3); ctx.stroke();
+
+          const mx = (g.x1 + g.x2) * 0.5;
+          ctx.fillStyle = "#0b0f13"; ctx.strokeStyle = hinted ? "#38bdf8" : (wire.marked ? "#fbbf24" : (hov ? "#fff" : "rgba(255,255,255,0.24)")); ctx.lineWidth = hinted ? 1.8 : 1;
+          ctx.beginPath(); ctx.roundRect(mx - 19, wy - 7.5, 38, 15, 3); ctx.fill(); ctx.stroke();
+          ctx.font = "800 9.5px ui-monospace, Menlo, monospace"; ctx.fillStyle = "#f8fafc"; ctx.textAlign = "center";
+          ctx.fillText(`${wire.volts}V`, mx, wy + 3.2);
+        } else {
+          const mid = (g.x1 + g.x2) * 0.5, gap = 22 + wire.recoil * 10;
+          ctx.strokeStyle = wire.color.hex; ctx.lineWidth = 5.2; ctx.lineCap = "round";
+          ctx.beginPath(); ctx.moveTo(g.x1, wy); ctx.lineTo(mid - gap, wy - 4); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(g.x2, wy); ctx.lineTo(mid + gap, wy + 5); ctx.stroke();
+          ctx.fillStyle = "#f59e0b";
+          ctx.beginPath(); ctx.arc(mid - gap, wy - 4, 2.8, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(mid + gap, wy + 5, 2.8, 0, Math.PI * 2); ctx.fill();
+        }
+      });
+      ctx.restore();
+    }
+
+    function drawGridlockModule(mod, t) {
+      drawModuleFrame(mod, t);
+      const { gx, gy, size, gridW } = getGridlockLayout(mod);
+      const hintIdx = isHintMod(mod) ? G.activeHint.data : -1;
+      ctx.save();
+
+      const inY = gy + (mod.inRow + 0.5) * size;
+      ctx.strokeStyle = mod.solved ? "#4ade80" : "#fbbf24";
+      ctx.shadowColor = ctx.strokeStyle; ctx.shadowBlur = 8; ctx.lineWidth = Math.max(4, size * 0.14); ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(gx - 8, inY); ctx.lineTo(gx + 3, inY); ctx.stroke(); ctx.shadowBlur = 0;
+      ctx.fillStyle = "#fbbf24"; ctx.font = "900 9.5px ui-monospace, Menlo, monospace"; ctx.textAlign = "right";
+      ctx.fillText("IN", gx - 11, inY + 3.5);
+
+      const outY = gy + (mod.outRow + 0.5) * size;
+      const outCol = mod.solved || (mod.outLit && !mod.shortHit) ? "#4ade80" : "#475569";
+      ctx.strokeStyle = outCol;
+      if (mod.solved || (mod.outLit && !mod.shortHit)) { ctx.shadowColor = "#4ade80"; ctx.shadowBlur = 8; }
+      ctx.lineWidth = Math.max(4, size * 0.14);
+      ctx.beginPath(); ctx.moveTo(gx + gridW - 3, outY); ctx.lineTo(gx + gridW + 8, outY); ctx.stroke(); ctx.shadowBlur = 0;
+      ctx.fillStyle = mod.solved || (mod.outLit && !mod.shortHit) ? "#4ade80" : "#94a3b8"; ctx.textAlign = "left";
+      ctx.fillText("OUT", gx + gridW + 11, outY + 3.5);
+
+      for (let r = 0; r < 3; r++) {
+        for (let c = 0; c < 3; c++) {
+          const idx = r * 3 + c, tile = mod.tiles[idx];
+          const tx = gx + c * size, ty = gy + r * size;
+          const isShort = idx === mod.shortIdx;
+          const hov = G.hover.mod === mod && G.hover.kind === "tile" && G.hover.idx === idx;
+          const hinted = idx === hintIdx;
+
+          ctx.fillStyle = isShort ? "#261013" : (hov ? "#1a2531" : "#111820");
+          ctx.strokeStyle = hinted ? "#38bdf8" : (isShort ? (tile.lit ? "#ff5252" : "#7f1d1d") : (hov ? "#fde68a" : (tile.lit ? "rgba(251, 191, 36, 0.55)" : "#26313d")));
+          ctx.lineWidth = hinted || hov ? 2 : (isShort ? 1.8 : 1.2);
+          ctx.beginPath(); ctx.roundRect(tx + 2, ty + 2, size - 4, size - 4, 4); ctx.fill(); ctx.stroke();
+
+          const cx = tx + size * 0.5, cy = ty + size * 0.5, half = size * 0.5 - 2;
+          const col = mod.solved ? "#4ade80" : (isShort && tile.lit ? "#ff5252" : (tile.lit ? "#fbbf24" : "#526274"));
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate((tile.visualDeg * Math.PI) / 180);
+          ctx.strokeStyle = col; ctx.lineWidth = Math.max(4, size * 0.14); ctx.lineCap = "round";
+          if (tile.lit || mod.solved) { ctx.shadowColor = col; ctx.shadowBlur = 8; }
+          ctx.beginPath();
+          (BASE_PORTS[tile.kind] || []).forEach((d) => {
+            const ex = d === 1 ? half : d === 3 ? -half : 0;
+            const ey = d === 2 ? half : d === 0 ? -half : 0;
+            ctx.moveTo(0, 0); ctx.lineTo(ex, ey);
+          });
+          ctx.stroke(); ctx.shadowBlur = 0;
+          ctx.restore();
+
+          if (isShort) {
+            ctx.fillStyle = "#ef4444"; ctx.font = "900 8.5px ui-monospace, Menlo, monospace"; ctx.textAlign = "center";
+            ctx.fillText("X", cx, cy + 3);
+          } else {
+            ctx.fillStyle = col; ctx.beginPath(); ctx.arc(cx, cy, Math.max(3, size * 0.09), 0, Math.PI * 2); ctx.fill();
+          }
+        }
+      }
+      ctx.restore();
+    }
+
+    function drawKeypadModule(mod, t) {
+      drawModuleFrame(mod, t);
+      const { lcdX, lcdY, lcdW, lcdH, keys } = getKeypadLayout(mod);
+      const hintDigit = isHintMod(mod) ? G.activeHint.data : -1;
+      ctx.save();
+      ctx.fillStyle = "#07130d"; ctx.strokeStyle = mod.solved ? "#22c55e" : "#334155"; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.roundRect(lcdX, lcdY, lcdW, lcdH, 3); ctx.fill(); ctx.stroke();
+
+      const stepW = lcdW / mod.displays.length, isExpr = mod.displays[0].length > 1;
+      mod.displays.forEach((txt, idx) => {
+        const entered = idx < mod.entered.length, isNext = idx === mod.entered.length && !mod.solved;
+        ctx.font = `900 ${isExpr ? (lcdW < 150 ? 9.5 : 11.5) : 13.5}px ui-monospace, Menlo, monospace`;
+        ctx.fillStyle = entered ? "#4ade80" : (isNext ? "#fde68a" : "rgba(148, 163, 184, 0.58)");
+        ctx.textAlign = "center";
+        ctx.fillText(entered ? String(mod.entered[idx]) : txt, lcdX + stepW * (idx + 0.5), lcdY + lcdH * 0.7);
+      });
+
+      keys.forEach((k) => {
+        const flashing = mod.pressFlash > 0.05 && mod.lastPressDigit === k.digit;
+        const hov = G.hover.mod === mod && G.hover.kind === "key" && G.hover.idx === k.digit;
+        const hinted = k.digit === hintDigit;
+        ctx.fillStyle = flashing ? "#334155" : (hov ? "#25303d" : "#1a222b");
+        ctx.strokeStyle = hinted ? "#38bdf8" : (flashing || hov ? "#fbbf24" : "#3b4754");
+        ctx.lineWidth = hinted ? 2.2 : 1.2;
+        ctx.beginPath(); ctx.roundRect(k.x, k.y, k.w, k.h, 4); ctx.fill(); ctx.stroke();
+        ctx.font = `900 ${Math.round(Math.min(15, k.h * 0.56))}px ui-monospace, Menlo, monospace`;
+        ctx.fillStyle = mod.solved ? "#4ade80" : (hinted ? "#7dd3fc" : "#f1f5f9"); ctx.textAlign = "center";
+        ctx.fillText(String(k.digit), k.x + k.w * 0.5, k.y + k.h * 0.67);
+      });
+      ctx.restore();
+    }
+
+    function drawSwitchModule(mod, t) {
+      drawModuleFrame(mod, t);
+      const { x, w } = mod.rect;
+      const { bannerY, bannerH, switches, btnRect } = getSwitchLayout(mod);
+      const hintVal = isHintMod(mod) ? G.activeHint.data : -1;
+      ctx.save();
+
+      ctx.fillStyle = mod.solved ? "rgba(34,197,94,0.14)" : "rgba(245,158,11,0.14)";
+      ctx.strokeStyle = mod.solved ? "rgba(34,197,94,0.5)" : "rgba(245,158,11,0.45)";
+      ctx.lineWidth = 1; ctx.beginPath(); ctx.roundRect(x + 10, bannerY, w - 20, bannerH, 3); ctx.fill(); ctx.stroke();
+      ctx.font = `900 ${w < 210 ? 9.5 : 11}px ui-monospace, Menlo, monospace`;
+      ctx.fillStyle = mod.solved ? "#86efac" : "#fde68a"; ctx.textAlign = "center";
+      ctx.fillText(mod.solved ? `LOCKED (${mod.target})` : mod.prompt, x + w * 0.5, bannerY + 14.5);
+
+      switches.forEach((sr, i) => {
+        const isUp = mod.states[i];
+        const hov = G.hover.mod === mod && G.hover.kind === "switch" && G.hover.idx === i;
+        const shouldUp = hintVal >= 0 && ((hintVal & sr.bit) !== 0);
+        const hintNeed = hintVal >= 0 && (shouldUp !== isUp);
+        ctx.fillStyle = hov ? "#222c38" : "#182028";
+        ctx.strokeStyle = hintNeed ? "#38bdf8" : (isUp ? "#fbbf24" : (hov ? "#cbd5e1" : "rgba(148,163,184,0.28)"));
+        ctx.lineWidth = hintNeed || isUp ? 2 : 1.1;
+        ctx.beginPath(); ctx.roundRect(sr.x, sr.y, sr.w, sr.h, 4); ctx.fill(); ctx.stroke();
+
+        const cx = sr.x + sr.w * 0.5, cy = sr.y + sr.h * 0.54;
+        ctx.fillStyle = isUp ? (mod.solved ? "#22c55e" : "#fbbf24") : "#1e293b";
+        ctx.beginPath(); ctx.arc(cx, sr.y + 10, 3.6, 0, Math.PI * 2); ctx.fill();
+
+        ctx.fillStyle = "#090c10"; ctx.beginPath(); ctx.roundRect(cx - 6, cy - 13, 12, 26, 6); ctx.fill();
+        const tipY = isUp ? cy - 15 : cy + 14;
+        ctx.strokeStyle = "#cbd5e1"; ctx.lineWidth = 5.5; ctx.lineCap = "round";
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx, tipY); ctx.stroke();
+        ctx.fillStyle = isUp ? "#fde68a" : "#94a3b8"; ctx.beginPath(); ctx.arc(cx, tipY, 4.4, 0, Math.PI * 2); ctx.fill();
+
+        ctx.font = "900 10px ui-monospace, Menlo, monospace";
+        ctx.fillStyle = isUp ? "#fde68a" : "#788491"; ctx.textAlign = "center";
+        ctx.fillText(String(sr.bit), cx, sr.y + sr.h + 12);
+      });
+
+      const hovCommit = G.hover.mod === mod && G.hover.kind === "commit";
+      ctx.fillStyle = mod.solved ? "#15803d" : (hovCommit ? "#d97706" : "#b45309");
+      ctx.strokeStyle = mod.solved ? "#86efac" : "#fde68a"; ctx.lineWidth = hovCommit ? 2 : 1.3;
+      ctx.beginPath(); ctx.roundRect(btnRect.x, btnRect.y, btnRect.w, btnRect.h, 4); ctx.fill(); ctx.stroke();
+      ctx.font = "900 11px ui-monospace, Menlo, monospace"; ctx.fillStyle = "#fff8eb"; ctx.textAlign = "center";
+      ctx.fillText(mod.solved ? "VERIFIED ✓" : "SET VALUE", btnRect.x + btnRect.w * 0.5, btnRect.y + btnRect.h * 0.65);
+      ctx.restore();
+    }
+
+    function drawDialModule(mod, t) {
+      drawModuleFrame(mod, t);
+      const { crtX, crtY, crtW, crtH, rad, labelY, dials } = getDialLayout(mod);
+      ctx.save();
+      ctx.fillStyle = "#04140d"; ctx.strokeStyle = "#334155"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.roundRect(crtX, crtY, crtW, crtH, 5); ctx.fill(); ctx.stroke();
+
+      ctx.save();
+      ctx.beginPath(); ctx.roundRect(crtX + 2, crtY + 2, crtW - 4, crtH - 4, 4); ctx.clip();
+      ctx.strokeStyle = "rgba(34, 197, 94, 0.14)"; ctx.lineWidth = 1;
+      for (let gx = crtX + 20; gx < crtX + crtW; gx += 22) { ctx.beginPath(); ctx.moveTo(gx, crtY); ctx.lineTo(gx, crtY + crtH); ctx.stroke(); }
+      ctx.beginPath(); ctx.moveTo(crtX, crtY + crtH * 0.5); ctx.lineTo(crtX + crtW, crtY + crtH * 0.5); ctx.stroke();
+
+      const midY = crtY + crtH * 0.5;
+      const tCycles = 1.6 + mod.target * 4.4, pCycles = 1.6 + mod.value * 4.4;
+      const tAmp = crtH * 0.42 * mod.targetAmp, pAmp = crtH * 0.42 * mod.amp;
+      const aligned = Math.abs(mod.value - mod.target) <= mod.tolFreq && Math.abs(mod.amp - mod.targetAmp) <= mod.tolAmp;
+
+      ctx.strokeStyle = "rgba(245, 158, 11, 0.72)"; ctx.lineWidth = 2; ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      for (let i = 0; i <= crtW; i += 3) {
+        const px = crtX + i, py = midY + Math.sin((i / crtW) * Math.PI * 2 * tCycles + t * 2.8) * tAmp;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.stroke(); ctx.setLineDash([]);
+
+      const waveCol = mod.solved || aligned ? "#4ade80" : "#38bdf8";
+      ctx.strokeStyle = waveCol; ctx.shadowColor = waveCol; ctx.shadowBlur = 10; ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      for (let i = 0; i <= crtW; i += 3) {
+        const px = crtX + i, py = midY + Math.sin((i / crtW) * Math.PI * 2 * pCycles + t * 2.8) * pAmp;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.stroke(); ctx.shadowBlur = 0;
+      ctx.restore();
+
+      dials.forEach((d, idx) => {
+        const ang = idx === 0 ? mod.angleF : mod.angleA;
+        const okThis = idx === 0 ? Math.abs(mod.value - mod.target) <= mod.tolFreq : Math.abs(mod.amp - mod.targetAmp) <= mod.tolAmp;
+        const ringR = rad + 5;
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.22)"; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.arc(d.cx, d.cy, ringR, 0, Math.PI * 2); ctx.stroke();
+        if (mod.lockProg > 0.01 || mod.solved) {
+          ctx.strokeStyle = "#22c55e"; ctx.lineWidth = 4;
+          ctx.beginPath(); ctx.arc(d.cx, d.cy, ringR, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (mod.solved ? 1 : mod.lockProg)); ctx.stroke();
+        }
+        const dg = ctx.createRadialGradient(d.cx - rad * 0.3, d.cy - rad * 0.3, 2, d.cx, d.cy, rad);
+        dg.addColorStop(0, "#d6b06b"); dg.addColorStop(0.65, "#87652c"); dg.addColorStop(1, "#3d2c12");
+        ctx.fillStyle = dg; ctx.beginPath(); ctx.arc(d.cx, d.cy, rad, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = okThis || mod.solved ? "#4ade80" : "#fde68a"; ctx.lineWidth = 1.4; ctx.stroke();
+
+        ctx.fillStyle = "#181d22"; ctx.beginPath(); ctx.arc(d.cx, d.cy, rad * 0.6, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = okThis || mod.solved ? "#4ade80" : "#fde68a"; ctx.lineWidth = 2.6; ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(d.cx + Math.cos(ang) * (rad * 0.14), d.cy + Math.sin(ang) * (rad * 0.14));
+        ctx.lineTo(d.cx + Math.cos(ang) * (rad * 0.82), d.cy + Math.sin(ang) * (rad * 0.82));
+        ctx.stroke();
+
+        ctx.font = "800 9.5px ui-monospace, Menlo, monospace";
+        ctx.fillStyle = okThis ? "#4ade80" : "#94a3b8"; ctx.textAlign = "center";
+        ctx.fillText(d.label, d.cx, labelY);
+      });
+      ctx.restore();
+    }
+
+    function drawPatchbayModule(mod, t) {
+      drawModuleFrame(mod, t);
+      const { leftJacks, rightJacks, rad } = getPatchbayLayout(mod);
+      const cableColors = ["#f59e0b", "#38bdf8", "#4ade80", "#f472b6"];
+      const hintPair = isHintMod(mod) ? G.activeHint.data : null;
+      ctx.save();
+
+      // Hint dashed guide line
+      if (hintPair && mod.plugged[hintPair.li] === -1) {
+        const lj = leftJacks[hintPair.li], rj = rightJacks[hintPair.ri];
+        ctx.strokeStyle = `rgba(56, 189, 248, ${0.55 + 0.35 * Math.sin(t * 10)})`;
+        ctx.lineWidth = 2.5; ctx.setLineDash([6, 5]);
+        ctx.beginPath(); ctx.moveTo(lj.x, lj.y); ctx.lineTo(rj.x, rj.y); ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      for (let i = 0; i < mod.count; i++) {
+        const lj = leftJacks[i], rj = rightJacks[i];
+        const isPluggedL = mod.plugged[i] >= 0, isPluggedR = mod.plugged.includes(i);
+        const selL = mod.selectedSide === "L" && mod.selectedIdx === i;
+        const selR = mod.selectedSide === "R" && mod.selectedIdx === i;
+        const hovL = G.hover.mod === mod && G.hover.kind === "patchL" && G.hover.idx === i;
+        const hovR = G.hover.mod === mod && G.hover.kind === "patchR" && G.hover.idx === i;
+
+        ctx.fillStyle = selL ? "#3b2f10" : (hovL ? "#2a3646" : "#1f2937");
+        ctx.strokeStyle = isPluggedL ? "#4ade80" : (selL ? "#fde047" : (hovL ? "#fbbf24" : "#64748b"));
+        ctx.lineWidth = selL || hovL ? 2.6 : 2;
+        ctx.beginPath(); ctx.arc(lj.x, lj.y, rad, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = "#06080a"; ctx.beginPath(); ctx.arc(lj.x, lj.y, rad * 0.48, 0, Math.PI * 2); ctx.fill();
+        ctx.font = "900 13.5px ui-monospace, Menlo, monospace"; ctx.fillStyle = mod.leftLabels[i].col; ctx.textAlign = "right";
+        ctx.fillText(mod.leftLabels[i].txt, lj.x - rad - 7, lj.y + 4.5);
+
+        ctx.fillStyle = selR ? "#3b2f10" : (hovR ? "#2a3646" : "#1f2937");
+        ctx.strokeStyle = isPluggedR ? "#4ade80" : (selR ? "#fde047" : (hovR ? "#fbbf24" : "#64748b"));
+        ctx.lineWidth = selR || hovR ? 2.6 : 2;
+        ctx.beginPath(); ctx.arc(rj.x, rj.y, rad, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = "#06080a"; ctx.beginPath(); ctx.arc(rj.x, rj.y, rad * 0.48, 0, Math.PI * 2); ctx.fill();
+        ctx.font = "900 13.5px ui-monospace, Menlo, monospace"; ctx.fillStyle = mod.rightLabels[i].col; ctx.textAlign = "left";
+        ctx.fillText(mod.rightLabels[i].txt, rj.x + rad + 7, rj.y + 4.5);
+      }
+
+      const drawCable = (x1, y1, x2, y2, col) => {
+        const mx = (x1 + x2) * 0.5, my = Math.max(y1, y2) + 22;
+        ctx.strokeStyle = "rgba(0,0,0,0.55)"; ctx.lineWidth = 6.5; ctx.lineCap = "round";
+        ctx.beginPath(); ctx.moveTo(x1, y1 + 3); ctx.quadraticCurveTo(mx, my + 3, x2, y2 + 3); ctx.stroke();
+        ctx.strokeStyle = col; ctx.lineWidth = 4.5;
+        ctx.beginPath(); ctx.moveTo(x1, y1); ctx.quadraticCurveTo(mx, my, x2, y2); ctx.stroke();
+        ctx.fillStyle = "#d8b268";
+        ctx.beginPath(); ctx.arc(x1, y1, 4.5, 0, Math.PI * 2); ctx.arc(x2, y2, 4.5, 0, Math.PI * 2); ctx.fill();
+      };
+
+      for (let i = 0; i < mod.count; i++) {
+        if (mod.plugged[i] >= 0) {
+          const lj = leftJacks[i], rj = rightJacks[mod.plugged[i]];
+          drawCable(lj.x, lj.y, rj.x, rj.y, cableColors[i % cableColors.length]);
+        }
+      }
+      if (mod.draggingIdx >= 0) {
+        const src = mod.draggingSide === "L" ? leftJacks[mod.draggingIdx] : rightJacks[mod.draggingIdx];
+        drawCable(src.x, src.y, mod.dragX, mod.dragY, "#fde68a");
+      }
+      ctx.restore();
+    }
+
+    function checkBreakerValid(mod) {
+      const [a, b, c] = mod.levels;
+      if (a + b + c !== mod.targetSum) return false;
+      if (mod.ruleType === "desc") return a > b && b > c;
+      return a !== b && b !== c && a !== c;
+    }
+
+    function drawBreakerModule(mod, t) {
+      drawModuleFrame(mod, t);
+      const { x, y, w } = mod.rect;
+      const { rails } = getBreakerLayout(mod);
+      const sum = mod.levels[0] + mod.levels[1] + mod.levels[2];
+      const valid = checkBreakerValid(mod);
+      const hintSol = isHintMod(mod) ? G.activeHint.data : null;
+      ctx.save();
+
+      ctx.font = "900 10px ui-monospace, Menlo, monospace"; ctx.textAlign = "center";
+      ctx.fillStyle = mod.solved || valid ? "#4ade80" : "#94a3b8";
+      ctx.fillText(`LOAD: ${sum} / ${mod.targetSum}A`, x + w * 0.5, y + 39);
+
+      if (mod.lockProg > 0.02 && !mod.solved) {
+        ctx.fillStyle = "#22c55e"; ctx.fillRect(x + 14, y + 41, (w - 28) * mod.lockProg, 2.5);
+      }
+
+      rails.forEach((r, idx) => {
+        const val = mod.levels[idx];
+        const hov = G.hover.mod === mod && G.hover.kind === "rail" && G.hover.idx === idx;
+        ctx.fillStyle = "#080b0e"; ctx.strokeStyle = hov ? "#fbbf24" : "#334155"; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.roundRect(r.tx, r.top, r.trackW, r.trackH, 5); ctx.fill(); ctx.stroke();
+
+        for (let s = 0; s <= 5; s++) {
+          const sy = r.bot - (s / 5) * r.trackH;
+          ctx.strokeStyle = "rgba(148,163,184,0.32)"; ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(r.tx + 3, sy); ctx.lineTo(r.tx + r.trackW - 3, sy); ctx.stroke();
+          if (idx === 0) {
+            ctx.font = "800 8.5px ui-monospace, Menlo, monospace"; ctx.fillStyle = "rgba(148,163,184,0.68)"; ctx.textAlign = "right";
+            ctx.fillText(String(s), r.tx - 6, sy + 3);
+          }
+        }
+
+        // Hint target tick notch
+        if (hintSol) {
+          const hy = r.bot - (hintSol[idx] / 5) * r.trackH;
+          ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.moveTo(r.tx - 4, hy); ctx.lineTo(r.tx + r.trackW + 4, hy); ctx.stroke();
+        }
+
+        ctx.fillStyle = mod.solved || valid ? "#22c55e" : "#f59e0b";
+        ctx.fillRect(r.tx + r.trackW * 0.34, r.handleY, r.trackW * 0.32, Math.max(0, r.bot - r.handleY - 1));
+
+        const gw = r.trackW + 14, gh = 16;
+        ctx.fillStyle = mod.solved || valid ? "#4ade80" : (hov ? "#fde68a" : "#e5b864");
+        ctx.strokeStyle = "#0e1216"; ctx.lineWidth = 1.8;
+        ctx.beginPath(); ctx.roundRect(r.cx - gw * 0.5, r.handleY - gh * 0.5, gw, gh, 3); ctx.fill(); ctx.stroke();
+
+        ctx.font = "900 10px ui-monospace, Menlo, monospace"; ctx.fillStyle = "#e2e8f0"; ctx.textAlign = "center";
+        ctx.fillText(`${r.label}:${val}`, r.cx, r.bot + 14);
+      });
+      ctx.restore();
+    }
+
+    function drawMemoryModule(mod, t) {
+      drawModuleFrame(mod, t);
+      const { lcdX, lcdY, lcdW, lcdH, btns } = getMemoryLayout(mod);
+      const hintPos = isHintMod(mod) ? G.activeHint.data : -1;
+      ctx.save();
+      ctx.fillStyle = "#07130d"; ctx.strokeStyle = mod.solved ? "#22c55e" : "#fbbf24"; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.roundRect(lcdX, lcdY, lcdW, lcdH, 3); ctx.fill(); ctx.stroke();
+
+      ctx.font = `900 ${lcdW < 180 ? 9.5 : 11.5}px ui-monospace, Menlo, monospace`;
+      ctx.fillStyle = mod.solved ? "#86efac" : "#fde68a"; ctx.textAlign = "center";
+      ctx.fillText(mod.solved ? "SEQUENCE VERIFIED" : mod.prompt, lcdX + lcdW * 0.5, lcdY + 17);
+
+      for (let i = 0; i < 3; i++) {
+        const px = lcdX + lcdW * 0.5 + (i - 1) * 14, py = lcdY + lcdH + 7;
+        ctx.fillStyle = i < mod.stage || mod.solved ? "#22c55e" : "#1e293b";
+        ctx.beginPath(); ctx.arc(px, py, 3.2, 0, Math.PI * 2); ctx.fill();
+      }
+
+      btns.forEach((b) => {
+        const hov = G.hover.mod === mod && G.hover.kind === "mem" && G.hover.idx === b.pos;
+        const hinted = b.pos === hintPos;
+        ctx.fillStyle = hov ? "#263240" : "#1a222b";
+        ctx.strokeStyle = hinted ? "#38bdf8" : (mod.solved ? "#22c55e" : (hov ? "#fbbf24" : "#475569"));
+        ctx.lineWidth = hinted ? 2.4 : 1.4;
+        ctx.beginPath(); ctx.roundRect(b.x, b.y, b.w, b.h, 5); ctx.fill(); ctx.stroke();
+        ctx.font = `900 ${Math.min(20, b.w * 0.55)}px ui-monospace, Menlo, monospace`;
+        ctx.fillStyle = mod.solved ? "#4ade80" : (hinted ? "#7dd3fc" : "#f8fafc"); ctx.textAlign = "center";
+        ctx.fillText(String(b.label), b.x + b.w * 0.5, b.y + b.h * 0.62);
+        ctx.font = "800 8.5px ui-monospace, Menlo, monospace"; ctx.fillStyle = "#64748b";
+        ctx.fillText(`P${b.pos + 1}`, b.x + b.w * 0.5, b.y + b.h + 11);
+      });
+      ctx.restore();
+    }
+
+    function drawValveModule(mod, t) {
+      drawModuleFrame(mod, t);
+      const { bleedBtn, pumpBtn, gcx, gcy, gRad } = getValveLayout(mod);
+      const hintDir = isHintMod(mod) ? G.activeHint.data : 0;
+      ctx.save();
+      ctx.fillStyle = "#11161c"; ctx.beginPath(); ctx.arc(gcx, gcy, gRad, Math.PI * 0.85, Math.PI * 2.15); ctx.lineTo(gcx, gcy); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = "#64748b"; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.arc(gcx, gcy, gRad, Math.PI * 0.85, Math.PI * 2.15); ctx.stroke();
+
+      const valToAng = (v) => Math.PI * 0.88 + v * (Math.PI * 1.24);
+      ctx.strokeStyle = "rgba(239, 68, 68, 0.72)"; ctx.lineWidth = 8;
+      ctx.beginPath(); ctx.arc(gcx, gcy, gRad - 8, valToAng(0.84), valToAng(1.0)); ctx.stroke();
+      ctx.strokeStyle = "#22c55e"; ctx.shadowColor = "#22c55e"; ctx.shadowBlur = 10; ctx.lineWidth = 9;
+      ctx.beginPath(); ctx.arc(gcx, gcy, gRad - 8, valToAng(mod.bandMin), valToAng(mod.bandMax)); ctx.stroke(); ctx.shadowBlur = 0;
+
+      if (mod.lockProg > 0.02 || mod.solved) {
+        ctx.strokeStyle = "#86efac"; ctx.lineWidth = 3.5;
+        ctx.beginPath(); ctx.arc(gcx, gcy, gRad * 0.42, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (mod.solved ? 1 : mod.lockProg)); ctx.stroke();
+      }
+
+      const jitter = mod.solved ? 0 : Math.sin(t * 36) * 0.012;
+      const nAng = valToAng(Math.max(0, Math.min(1, mod.pressure + jitter)));
+      ctx.strokeStyle = "#f8fafc"; ctx.lineWidth = 2.8; ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(gcx, gcy); ctx.lineTo(gcx + Math.cos(nAng) * (gRad - 11), gcy + Math.sin(nAng) * (gRad - 11)); ctx.stroke();
+      ctx.fillStyle = "#f59e0b"; ctx.beginPath(); ctx.arc(gcx, gcy, 5, 0, Math.PI * 2); ctx.fill();
+
+      if (mod.stagesTotal > 1) {
+        ctx.font = "800 9px ui-monospace, Menlo, monospace"; ctx.fillStyle = "#94a3b8"; ctx.textAlign = "center";
+        ctx.fillText(mod.solved ? "2/2" : `${mod.stage + 1}/${mod.stagesTotal}`, gcx, gcy + 16);
+      }
+
+      const drawBtn = (br, label, col1, col2, pressed, hov, hinted) => {
+        const dy = pressed ? 2 : 0;
+        const bg = ctx.createLinearGradient(br.x, br.y, br.x, br.y + br.h);
+        bg.addColorStop(0, mod.solved ? "#15803d" : col1);
+        bg.addColorStop(1, mod.solved ? "#14532d" : col2);
+        ctx.fillStyle = bg; ctx.strokeStyle = hinted ? "#38bdf8" : (hov ? "#ffffff" : "rgba(255,255,255,0.32)");
+        ctx.lineWidth = hinted || hov ? 2.2 : 1.2;
+        ctx.beginPath(); ctx.roundRect(br.x, br.y + dy, br.w, br.h, 4); ctx.fill(); ctx.stroke();
+        ctx.font = `900 ${br.w < 82 ? 9.5 : 11}px ui-monospace, Menlo, monospace`;
+        ctx.fillStyle = "#ffffff"; ctx.textAlign = "center";
+        ctx.fillText(label, br.x + br.w * 0.5, br.y + dy + br.h * 0.63);
+      };
+      drawBtn(bleedBtn, "BLEED -", "#dc2626", "#7f1d1d", mod.action === -1, G.hover.mod === mod && G.hover.idx === -1, hintDir === -1);
+      drawBtn(pumpBtn,  "PUMP +",  "#d97706", "#78350f", mod.action === 1,  G.hover.mod === mod && G.hover.idx === 1,  hintDir === 1);
+      ctx.restore();
+    }
+
+    function drawMorseModule(mod, t) {
+      drawModuleFrame(mod, t);
+      const { x, w } = mod.rect;
+      const { lampY, legendY, opts } = getMorseLayout(mod);
+      const hintCode = isHintMod(mod) ? G.activeHint.data : "";
+      const phase = t % mod.loopDur;
+      let curSeg = mod.timeline[0];
+      for (const s of mod.timeline) { if (phase >= s.start && phase < s.end) { curSeg = s; break; } }
+      const lampOn = !mod.solved && curSeg && curSeg.on;
+
+      ctx.save();
+      const lx = x + 28;
+      ctx.fillStyle = "#1e293b"; ctx.strokeStyle = "#475569"; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(lx, lampY, 13, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = mod.solved ? "#22c55e" : (lampOn ? "#fde047" : "#271c08");
+      if (lampOn || mod.solved) { ctx.shadowColor = mod.solved ? "#22c55e" : "#f59e0b"; ctx.shadowBlur = 18; }
+      ctx.beginPath(); ctx.arc(lx, lampY, 8.5, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
+
+      const barX = lx + 22, barW = w - (barX - x) - 12, barH = 16;
+      ctx.fillStyle = "#080d12"; ctx.strokeStyle = "#2b3642"; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.roundRect(barX, lampY - barH * 0.5, barW, barH, 3); ctx.fill(); ctx.stroke();
+
+      const px = barX + (phase / mod.loopDur) * barW;
+      mod.timeline.forEach((s) => {
+        if (!s.on) return;
+        const sx = barX + (s.start / mod.loopDur) * barW, sw = Math.max(3, (s.dur / mod.loopDur) * barW);
+        const active = phase >= s.start && phase < s.end;
+        ctx.fillStyle = mod.solved ? "#22c55e" : (active ? "#fde047" : "rgba(245, 158, 11, 0.36)");
+        ctx.fillRect(sx, lampY - 4, sw, 8);
+      });
+      if (!mod.solved) {
+        ctx.strokeStyle = "#f8fafc"; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(px, lampY - barH * 0.5); ctx.lineTo(px, lampY + barH * 0.5); ctx.stroke();
+      }
+
+      ctx.fillStyle = "rgba(255,255,255,0.035)"; ctx.strokeStyle = "rgba(148,163,184,0.2)"; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.roundRect(x + 10, legendY - 10, w - 20, 20, 3); ctx.fill(); ctx.stroke();
+      const colW = (w - 20) / 4;
+      mod.legend.forEach((item, i) => {
+        ctx.font = `800 ${w < 210 ? 8.5 : 10}px ui-monospace, Menlo, monospace`; ctx.fillStyle = "#cbd5e1"; ctx.textAlign = "center";
+        ctx.fillText(`${item.ch}:${item.code.replace(/\./g, "•").replace(/-/g, "—")}`, x + 10 + colW * (i + 0.5), legendY + 3.5);
+      });
+
+      opts.forEach((o, i) => {
+        const isWin = mod.solved && o.code === mod.target;
+        const hov = G.hover.mod === mod && G.hover.kind === "morse" && G.hover.idx === i;
+        const hinted = o.code === hintCode;
+        ctx.fillStyle = isWin ? "#15803d" : (hov ? "#24303e" : "#182028");
+        ctx.strokeStyle = hinted ? "#38bdf8" : (isWin ? "#4ade80" : (hov ? "#fbbf24" : "#3f4c59"));
+        ctx.lineWidth = hinted ? 2.4 : 1.3;
+        ctx.beginPath(); ctx.roundRect(o.x, o.y, o.w, o.h, 4); ctx.fill(); ctx.stroke();
+        ctx.font = `900 ${Math.min(15, o.h * 0.52)}px ui-monospace, Menlo, monospace`;
+        ctx.fillStyle = isWin ? "#ffffff" : (hinted ? "#7dd3fc" : "#fde68a"); ctx.textAlign = "center";
+        ctx.fillText(o.code, o.x + o.w * 0.5, o.y + o.h * 0.65);
+      });
+      ctx.restore();
+    }
+
+    function drawChassisHeader(t) {
+      const { x, y, w, headerH, specH } = G.chassis;
+      const skin = getSkin();
+      const isNarrow = w < 460, sidePad = isNarrow ? 10 : 16;
+      ctx.save();
+      const hg = ctx.createLinearGradient(x, y, x, y + headerH);
+      hg.addColorStop(0, skin.headerTop); hg.addColorStop(1, skin.headerBot);
+      ctx.fillStyle = hg; ctx.beginPath(); ctx.roundRect(x + 2, y + 2, w - 4, headerH - 2, [8, 8, 0, 0]); ctx.fill();
+
+      const clkW = isNarrow ? Math.min(118, w * 0.32) : Math.min(204, w * 0.31);
+      const clkH = headerH - 16, clkX = x + sidePad, clkY = y + 8;
+      ctx.fillStyle = "#050709"; ctx.strokeStyle = G.timeLeft < 10 ? "rgba(239, 68, 68, 0.85)" : "rgba(148, 163, 184, 0.32)";
+      ctx.lineWidth = 1.6; ctx.beginPath(); ctx.roundRect(clkX, clkY, clkW, clkH, 4); ctx.fill(); ctx.stroke();
+
+      const secs = Math.max(0, G.timeLeft);
+      const mm = String(Math.floor(secs / 60)).padStart(2, "0");
+      const ss = String(Math.floor(secs % 60)).padStart(2, "0");
+      const cs = String(Math.floor((secs % 1) * 100)).padStart(2, "0");
+      draw7SegClock(ctx, `${mm}:${ss}.${cs}`, clkX + clkW * 0.5, clkY + clkH * 0.5, clkW, clkH, G.timeLeft < 10 ? "#ff3838" : skin.led);
+
+      const vr = G.ventBtnRect, midX = (clkX + clkW + vr.x) * 0.5;
+      ctx.font = `800 ${isNarrow ? 9.5 : 11}px ui-monospace, Menlo, monospace`;
+      ctx.fillStyle = skin.trim; ctx.textAlign = "center";
+      ctx.fillText(
+        isNarrow ? `L0${G.levelNum} | ${G.score} | x${G.combo.toFixed(1)}` : `LEVEL 0${G.levelNum}  |  ${G.score}  |  x${G.combo.toFixed(1)}`,
+        midX, y + 21
+      );
+
+      const bulbGap = isNarrow ? 17 : 23, bulbR = isNarrow ? 5.2 : 6.8;
+      const startBX = midX - ((G.maxStrikes - 1) * bulbGap) / 2;
+      for (let i = 0; i < G.maxStrikes; i++) {
+        const bx = startBX + i * bulbGap, by = y + headerH - 18, blown = i < G.strikes;
+        ctx.fillStyle = blown ? "#ef4444" : "#1a232e";
+        if (blown) { ctx.shadowColor = "#ef4444"; ctx.shadowBlur = 12; }
+        ctx.beginPath(); ctx.arc(bx, by, bulbR, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
+        ctx.strokeStyle = blown ? "#fca5a5" : "#475569"; ctx.lineWidth = 1.4; ctx.stroke();
+        if (blown) {
+          ctx.strokeStyle = "#450a0a"; ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.moveTo(bx - 3.5, by - 3.5); ctx.lineTo(bx + 3.5, by + 3.5); ctx.moveTo(bx + 3.5, by - 3.5); ctx.lineTo(bx - 3.5, by + 3.5); ctx.stroke();
+        }
+      }
+
+      const strobe = G.overheatActive && Math.sin(t * 22) > 0;
+      ctx.fillStyle = G.overheatActive ? (strobe ? "#dc2626" : "#7f1d1d") : "#131920";
+      ctx.strokeStyle = G.overheatActive ? "#fca5a5" : "rgba(148, 163, 184, 0.25)";
+      ctx.lineWidth = G.overheatActive ? 2.2 : 1.2;
+      ctx.beginPath(); ctx.roundRect(vr.x, vr.y, vr.w, vr.h, 5); ctx.fill(); ctx.stroke();
+      if (G.overheatActive) {
+        const pct = Math.max(0, 1 - G.overheatTimer / G.overheatMax);
+        ctx.fillStyle = "rgba(255, 255, 255, 0.28)"; ctx.fillRect(vr.x + 2, vr.y + vr.h - 6, (vr.w - 4) * pct, 4);
+      }
+      ctx.font = `900 ${isNarrow ? 9.5 : 11.5}px ui-monospace, Menlo, monospace`;
+      ctx.fillStyle = G.overheatActive ? "#ffffff" : "#64748b"; ctx.textAlign = "center";
+      ctx.fillText(G.overheatActive ? "VENT NOW!" : "TEMP OK", vr.x + vr.w * 0.5, vr.y + vr.h * 0.58);
+
+      const sy = y + headerH;
+      ctx.fillStyle = "#0b0f13"; ctx.fillRect(x + 2, sy, w - 4, specH);
+      ctx.fillStyle = skin.trim + "55";
+      ctx.fillRect(x + 2, sy, w - 4, 1); ctx.fillRect(x + 2, sy + specH - 1, w - 4, 1);
+      ctx.font = `800 ${isNarrow ? 9.2 : 10.5}px ui-monospace, Menlo, monospace`;
+      ctx.fillStyle = "#e2c385"; ctx.textAlign = "center";
+      ctx.fillText(
+        `SN: ${G.spec.sn} (${G.spec.snEven ? "EVEN" : "ODD"})   |   BAT: ${G.spec.bat}   |   IND: ${G.spec.ind}   |   ⚡ +${G.voltsEarned}`,
+        x + w * 0.5, sy + 14.5
+      );
+      ctx.restore();
+    }
+
+    /* =========================================================================
+       INTERACTIVE HOME SHOWCASE RENDERER & INTERACTION
+    ========================================================================= */
+    showcaseCanvas.addEventListener("pointerdown", (e) => {
+      SFX.init();
+      const r = showcaseCanvas.getBoundingClientRect();
+      const lx = e.clientX - r.left, ly = e.clientY - r.top;
+      // Right side has 3 live toggle switches you can actually flip on the home screen!
+      const swAreaX = r.width * 0.68;
+      if (lx >= swAreaX) {
+        const idx = Math.min(2, Math.max(0, Math.floor(((lx - swAreaX) / (r.width * 0.28)) * 3)));
+        SHOW.switches[idx] = !SHOW.switches[idx];
+        SFX.switchSnap(SHOW.switches[idx]);
+      } else {
+        // Clicking the oscilloscope changes waveform frequency & sprays sparks!
+        SHOW.freq = 1.6 + Math.random() * 4.2;
+        SHOW.pulse = 1.0;
+        SFX.dialDetent(900 + SHOW.freq * 160);
+      }
+      const skin = SKINS[SHOW.skinIdx];
+      for (let i = 0; i < 14; i++) {
+        const a = Math.random() * Math.PI * 2, sp = 50 + Math.random() * 140;
+        SHOW.sparks.push({ x: lx, y: ly, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 30, life: 0.45, color: skin.spark });
+      }
+    });
+
+    function drawShowcase(dt, t) {
+      if (G.mode !== "HOME" || showcaseCanvas.width < 10) return;
+      const lw = showcaseCanvas.width / DPR, lh = showcaseCanvas.height / DPR;
+      const skin = SKINS[SHOW.skinIdx];
+      if (SHOW.pulse > 0) SHOW.pulse = Math.max(0, SHOW.pulse - dt * 2.5);
+
+      showCtx.save(); showCtx.scale(DPR, DPR);
+      // Mini armored chassis preview in the selected skin!
+      const bg = showCtx.createLinearGradient(0, 0, 0, lh);
+      bg.addColorStop(0, skin.headerTop); bg.addColorStop(1, skin.chassisBase);
+      showCtx.fillStyle = bg; showCtx.beginPath(); showCtx.roundRect(2, 2, lw - 4, lh - 4, 6); showCtx.fill();
+      showCtx.strokeStyle = skin.trim; showCtx.lineWidth = 2; showCtx.stroke();
+
+      // Left: Mini 7-seg clock + live interactive oscilloscope
+      const isCompact = lw < 330;
+      const clkW = isCompact ? Math.min(120, lw * 0.54) : Math.min(112, lw * 0.28);
+      showCtx.fillStyle = "#050709"; showCtx.strokeStyle = "rgba(255,255,255,0.18)"; showCtx.lineWidth = 1;
+      showCtx.beginPath(); showCtx.roundRect(10, 10, clkW, 32, 4); showCtx.fill(); showCtx.stroke();
+      draw7SegClock(showCtx, `0${G.selectedLevel}:00.00`, 10 + clkW * 0.5, 26, clkW, 32, skin.led);
+
+      // Oscilloscope screen (clickable!)
+      const sx = 10, sy = 48, sw = (isCompact ? lw * 0.58 : lw * 0.62) - 10, sh = lh - 58;
+      showCtx.fillStyle = "#04110b"; showCtx.strokeStyle = skin.trim + "66"; showCtx.lineWidth = 1.4;
+      showCtx.beginPath(); showCtx.roundRect(sx, sy, sw, sh, 4); showCtx.fill(); showCtx.stroke();
+      const mid = sy + sh * 0.5;
+      showCtx.strokeStyle = skin.wave; showCtx.shadowColor = skin.wave; showCtx.shadowBlur = 9 + SHOW.pulse * 8; showCtx.lineWidth = 2.2;
+      showCtx.beginPath();
+      for (let i = 0; i <= sw; i += 3) {
+        const px = sx + i, py = mid + Math.sin((i / sw) * Math.PI * 2 * SHOW.freq + t * 3.4) * (sh * 0.34);
+        if (i === 0) showCtx.moveTo(px, py); else showCtx.lineTo(px, py);
+      }
+      showCtx.stroke(); showCtx.shadowBlur = 0;
+
+      // Top-center live badge (only on desktop widths where there's generous room!)
+      if (!isCompact) {
+        showCtx.font = "800 9.5px ui-monospace, Menlo, monospace"; showCtx.fillStyle = skin.trim; showCtx.textAlign = "left";
+        showCtx.fillText("TAP SCOPE OR SWITCHES", clkW + 20, 24);
+        showCtx.fillStyle = "#8b95a1"; showCtx.font = "700 8.5px ui-monospace, Menlo, monospace";
+        showCtx.fillText("LIVE CIRCUIT PREVIEW", clkW + 20, 38);
+      }
+
+      // Right: 3 interactive clickable mini switches!
+      const swBaseX = isCompact ? lw * 0.63 : lw * 0.68;
+      const swSpan = lw - swBaseX - 10;
+      const swW = (swSpan - 10) / 3;
+      for (let i = 0; i < 3; i++) {
+        const bx = swBaseX + i * (swW + 5), by = 14, bh = lh - 28;
+        const on = SHOW.switches[i];
+        showCtx.fillStyle = "#10161d"; showCtx.strokeStyle = on ? skin.trim : "#334155"; showCtx.lineWidth = 1.3;
+        showCtx.beginPath(); showCtx.roundRect(bx, by, swW, bh, 4); showCtx.fill(); showCtx.stroke();
+        const cx = bx + swW * 0.5, cy = by + bh * 0.56;
+        showCtx.fillStyle = on ? skin.wave : "#1e293b";
+        showCtx.beginPath(); showCtx.arc(cx, by + 9, 3, 0, Math.PI * 2); showCtx.fill();
+        showCtx.strokeStyle = "#cbd5e1"; showCtx.lineWidth = 4; showCtx.lineCap = "round";
+        showCtx.beginPath(); showCtx.moveTo(cx, cy); showCtx.lineTo(cx, on ? cy - 11 : cy + 11); showCtx.stroke();
+      }
+
+      // Showcase interactive sparks
+      for (let i = SHOW.sparks.length - 1; i >= 0; i--) {
+        const s = SHOW.sparks[i]; s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 260 * dt; s.life -= dt;
+        if (s.life <= 0) { SHOW.sparks.splice(i, 1); continue; }
+        showCtx.strokeStyle = s.color; showCtx.globalAlpha = s.life * 2; showCtx.lineWidth = 2;
+        showCtx.beginPath(); showCtx.moveTo(s.x, s.y); showCtx.lineTo(s.x - s.vx * 0.03, s.y - s.vy * 0.03); showCtx.stroke();
+      }
+      showCtx.globalAlpha = 1;
+      showCtx.restore();
+    }
+
+    /* =========================================================================
+       60 FPS MAIN LOOP
+    ========================================================================= */
+    let lastTs = performance.now();
+    function frame(now) {
+      const dt = Math.min(0.05, (now - lastTs) / 1000);
+      lastTs = now;
+      const t = now / 1000;
+
+      drawShowcase(dt, t);
+
+      if (G.mode === "PLAYING") {
+        G.timeLeft = Math.max(0, G.timeLeft - dt);
+        const whole = Math.ceil(G.timeLeft);
+        if (whole !== G.lastWholeSec && whole > 0) { G.lastWholeSec = whole; SFX.tickClock(whole <= 10); }
+        if (G.timeLeft <= 0) finishLevel(false, "TIME'S UP.");
+        if (G.activeHint) { G.activeHint.timer -= dt; if (G.activeHint.timer <= 0) G.activeHint = null; }
+
+        if (!G.overheatActive) {
+          G.nextOverheatIn -= dt;
+          if (G.nextOverheatIn <= 0) { G.overheatActive = true; G.overheatTimer = 0; G.overheatMax = 6.5; }
+        } else {
+          G.overheatTimer += dt; SFX.alarmBeep(now);
+          if (G.overheatTimer >= G.overheatMax) { G.overheatActive = false; G.nextOverheatIn = 14; registerStrike("OVERHEATED"); }
+        }
+
+        G.modules.forEach((mod) => {
+          if (mod.errFlash > 0) mod.errFlash = Math.max(0, mod.errFlash - dt * 2.4);
+          if (mod.type === "keypad" && mod.pressFlash > 0) mod.pressFlash = Math.max(0, mod.pressFlash - dt * 5);
+          if (mod.type === "gridlock") {
+            mod.tiles.forEach((ti) => {
+              const target = ti.rot * 90;
+              let diff = ((target - ti.visualDeg) % 360 + 540) % 360 - 180;
+              ti.visualDeg += diff * Math.min(1, dt * 18);
+            });
+          }
+          if (mod.solved) return;
+
+          if (mod.type === "wires") {
+            mod.wires.forEach((w) => { if (w.recoil > 0) w.recoil = Math.max(0, w.recoil - dt * 3); });
+          } else if (mod.type === "dial") {
+            const aligned = Math.abs(mod.value - mod.target) <= mod.tolFreq && Math.abs(mod.amp - mod.targetAmp) <= mod.tolAmp;
+            if (aligned) { mod.lockProg = Math.min(1, mod.lockProg + dt / 0.52); if (mod.lockProg >= 1) markModuleSolved(mod); }
+            else mod.lockProg = Math.max(0, mod.lockProg - dt * 1.5);
+          } else if (mod.type === "breaker") {
+            if (checkBreakerValid(mod)) { mod.lockProg = Math.min(1, mod.lockProg + dt / 0.5); if (mod.lockProg >= 1) markModuleSolved(mod); }
+            else mod.lockProg = Math.max(0, mod.lockProg - dt * 2.5);
+          } else if (mod.type === "valve") {
+            if (mod.action === -1) {
+              mod.grace = 0; mod.pressure = Math.max(0.03, mod.pressure - mod.controlRate * dt);
+              if (Math.random() < 0.45) { const vl = getValveLayout(mod); spawnSteam(vl.bleedBtn.x + vl.bleedBtn.w * 0.5, vl.bleedBtn.y, 1); }
+            } else if (mod.action === 1) {
+              mod.grace = 0; mod.pressure = Math.min(0.99, mod.pressure + mod.controlRate * dt);
+            } else if (mod.grace > 0) mod.grace = Math.max(0, mod.grace - dt);
+            else mod.pressure = Math.min(1.0, mod.pressure + mod.climbRate * dt);
+
+            if (mod.pressure >= 0.995) { mod.pressure = 0.52; mod.grace = 1.6; mod.lockProg = 0; registerStrike("PIPE BLEW", mod); }
+            else if (mod.pressure >= mod.bandMin && mod.pressure <= mod.bandMax) {
+              mod.lockProg = Math.min(1, mod.lockProg + dt / 0.8);
+              if (mod.lockProg >= 1) {
+                mod.stage++;
+                if (mod.stage >= mod.stagesTotal) markModuleSolved(mod);
+                else {
+                  mod.lockProg = 0; SFX.switchSnap(true);
+                  const newCenter = mod.bandMin > 0.4 ? 0.24 : 0.62;
+                  const half = (mod.bandMax - mod.bandMin) * 0.5;
+                  mod.bandMin = newCenter - half; mod.bandMax = newCenter + half;
+                  spawnPopup(mod.rect.x + mod.rect.w * 0.5, mod.rect.y + 42, "STAGE 2!", "#fde68a");
+                }
+              }
+            } else mod.lockProg = Math.max(0, mod.lockProg - dt * 1.4);
+          }
+        });
+      }
+
+      if (G.shake > 0.1) G.shake *= Math.pow(0.02, dt); else G.shake = 0;
+      if (G.flashAlpha > 0.01) G.flashAlpha = Math.max(0, G.flashAlpha - dt * 1.7);
+      if (G.chassisSweep > 0) G.chassisSweep = Math.max(0, G.chassisSweep - dt * 1.2);
+      for (let i = G.sparks.length - 1; i >= 0; i--) { const s = G.sparks[i]; s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 420 * dt; s.life -= dt; if (s.life <= 0) G.sparks.splice(i, 1); }
+      for (let i = G.rings.length - 1; i >= 0; i--) { const rg = G.rings[i]; rg.life -= dt; rg.r = rg.maxR * (1 - rg.life / rg.max); if (rg.life <= 0) G.rings.splice(i, 1); }
+      for (let i = G.glints.length - 1; i >= 0; i--) { G.glints[i].prog += dt * 2.4; if (G.glints[i].prog >= 1.2) G.glints.splice(i, 1); }
+      for (let i = G.steam.length - 1; i >= 0; i--) { const p = G.steam[i]; p.x += p.vx * dt; p.y += p.vy * dt; p.r += 24 * dt; p.life -= dt; if (p.life <= 0) G.steam.splice(i, 1); }
+      for (let i = G.popups.length - 1; i >= 0; i--) { const p = G.popups[i]; p.y -= 32 * dt; p.life -= dt; if (p.life <= 0) G.popups.splice(i, 1); }
+      for (let i = G.pointer.trail.length - 1; i >= 0; i--) { G.pointer.trail[i].life -= dt * 6; if (G.pointer.trail[i].life <= 0) G.pointer.trail.splice(i, 1); }
+
+      /* ---------------- RENDER WORKBENCH ---------------- */
+      const skin = getSkin();
+      rebuildSteelTexture(skin);
+      ctx.save(); ctx.scale(DPR, DPR);
+      const urgentRim = G.mode === "PLAYING" && (G.overheatActive || G.timeLeft < 10);
+      const bgGrad = ctx.createRadialGradient(W * 0.5, H * 0.18, 30, W * 0.5, H * 0.5, Math.max(W, H) * 0.78);
+      bgGrad.addColorStop(0, urgentRim ? "#2b1010" : "#1c1914");
+      bgGrad.addColorStop(0.55, "#0c0f12"); bgGrad.addColorStop(1, "#050709");
+      ctx.fillStyle = bgGrad; ctx.fillRect(0, 0, W, H);
+      if (G.shake > 0) ctx.translate((Math.random() - 0.5) * G.shake, (Math.random() - 0.5) * G.shake);
+
+      const { x, y, w, h } = G.chassis;
+      ctx.save();
+      ctx.fillStyle = "rgba(0,0,0,0.7)"; ctx.beginPath(); ctx.roundRect(x + 6, y + 12, w, h, 10); ctx.fill();
+      const pat = ctx.createPattern(steelCanvas, "repeat");
+      ctx.fillStyle = pat || skin.chassisBase; ctx.beginPath(); ctx.roundRect(x, y, w, h, 10); ctx.fill();
+      ctx.strokeStyle = urgentRim && Math.sin(t * 14) > 0 ? "rgba(239, 68, 68, 0.88)" : skin.trim + "88";
+      ctx.lineWidth = 2.2; ctx.stroke();
+      drawScrew(x + 11, y + 11); drawScrew(x + w - 11, y + 11); drawScrew(x + 11, y + h - 11); drawScrew(x + w - 11, y + h - 11);
+      ctx.restore();
+
+      drawChassisHeader(t);
+      G.modules.forEach((mod) => {
+        if (mod.type === "wires") drawWireModule(mod, t);
+        else if (mod.type === "gridlock") drawGridlockModule(mod, t);
+        else if (mod.type === "keypad") drawKeypadModule(mod, t);
+        else if (mod.type === "switches") drawSwitchModule(mod, t);
+        else if (mod.type === "dial") drawDialModule(mod, t);
+        else if (mod.type === "patchbay") drawPatchbayModule(mod, t);
+        else if (mod.type === "breaker") drawBreakerModule(mod, t);
+        else if (mod.type === "memory") drawMemoryModule(mod, t);
+        else if (mod.type === "valve") drawValveModule(mod, t);
+        else if (mod.type === "morse") drawMorseModule(mod, t);
+      });
+
+      // Diagonal metallic sheen sweep on newly cleared modules!
+      G.glints.forEach((gl) => {
+        const r = gl.rect;
+        ctx.save();
+        ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 6); ctx.clip();
+        const gx = r.x - r.w * 0.4 + gl.prog * (r.w * 1.6);
+        const grad = ctx.createLinearGradient(gx, r.y, gx + 70, r.y + r.h);
+        grad.addColorStop(0, "rgba(134, 239, 172, 0)");
+        grad.addColorStop(0.5, "rgba(134, 239, 172, 0.36)");
+        grad.addColorStop(1, "rgba(134, 239, 172, 0)");
+        ctx.fillStyle = grad; ctx.fillRect(r.x, r.y, r.w, r.h);
+        ctx.restore();
+      });
+
+      // Full-chassis emerald surge sweep on Level Clear!
+      if (G.chassisSweep > 0.01) {
+        ctx.save();
+        ctx.beginPath(); ctx.roundRect(x, y, w, h, 10); ctx.clip();
+        const sy = y + (1 - G.chassisSweep) * h;
+        const sg = ctx.createLinearGradient(x, sy - 60, x, sy + 60);
+        sg.addColorStop(0, "rgba(74, 222, 128, 0)");
+        sg.addColorStop(0.5, "rgba(74, 222, 128, 0.32)");
+        sg.addColorStop(1, "rgba(74, 222, 128, 0)");
+        ctx.fillStyle = sg; ctx.fillRect(x, sy - 60, w, 120);
+        ctx.restore();
+      }
+
+      // Expanding neon shockwave rings
+      G.rings.forEach((rg) => {
+        ctx.save(); ctx.globalAlpha = Math.max(0, rg.life / rg.max);
+        ctx.strokeStyle = rg.color; ctx.lineWidth = 3.2;
+        ctx.beginPath(); ctx.arc(rg.x, rg.y, rg.r, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+      });
+
+      if (G.pointer.trail.length > 1) {
+        ctx.save(); ctx.strokeStyle = "#fde68a"; ctx.shadowColor = "#f59e0b"; ctx.shadowBlur = 12; ctx.lineWidth = 3; ctx.lineCap = "round";
+        ctx.beginPath(); G.pointer.trail.forEach((pt, i) => { if (i === 0) ctx.moveTo(pt.x, pt.y); else ctx.lineTo(pt.x, pt.y); }); ctx.stroke(); ctx.restore();
+      }
+      G.steam.forEach((p) => {
+        const a = Math.max(0, (p.life / p.max) * 0.35), sg = ctx.createRadialGradient(p.x, p.y, 1, p.x, p.y, p.r);
+        sg.addColorStop(0, `rgba(226, 232, 240, ${a})`); sg.addColorStop(1, "rgba(226, 232, 240, 0)");
+        ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+      });
+      G.sparks.forEach((s) => {
+        ctx.save(); ctx.globalAlpha = Math.max(0, s.life / s.max); ctx.strokeStyle = s.color; ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(s.x - s.vx * 0.032, s.y - s.vy * 0.032); ctx.stroke(); ctx.restore();
+      });
+      G.popups.forEach((p) => {
+        ctx.save(); ctx.globalAlpha = Math.max(0, p.life / p.max);
+        ctx.font = "900 15px ui-monospace, Menlo, monospace"; ctx.textAlign = "center";
+        ctx.lineJoin = "round"; ctx.lineWidth = 4; ctx.strokeStyle = "#07090c";
+        ctx.strokeText(p.text, p.x, p.y);
+        ctx.fillStyle = p.color; ctx.fillText(p.text, p.x, p.y); ctx.restore();
+      });
+      G.dust.forEach((d) => {
+        d.x = (d.x + d.vx * dt + 1) % 1; d.y = (d.y + d.vy * dt + 1) % 1;
+        ctx.fillStyle = `rgba(255, 232, 180, ${d.a})`; ctx.beginPath(); ctx.arc(d.x * W, d.y * H, d.r, 0, Math.PI * 2); ctx.fill();
+      });
+      if (G.flashAlpha > 0.01) { ctx.fillStyle = G.flashColor; ctx.globalAlpha = G.flashAlpha; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
+      ctx.restore();
+      requestAnimationFrame(frame);
+    }
+
+    /* =========================================================================
+       HOME SCREEN, SKINS, 5-LEVEL SELECTOR, UPGRADES & TROPHIES UI
+    ========================================================================= */
+    function renderHomeUI() {
+      document.getElementById("homeVolts").textContent = SAVE.volts;
+      document.getElementById("shopVolts").textContent = SAVE.volts;
+      document.getElementById("trophyCountBadge").textContent = `${SAVE.trophies.length}/${TROPHIES.length}`;
+      const clearedCount = Object.keys(SAVE.levelGrades).length;
+      document.getElementById("homeBestMeta").textContent = `BEST: ${SAVE.bestScore} | ${clearedCount}/5 LEVELS`;
+
+      // Skin Hangar Row
+      const skin = SKINS[SHOW.skinIdx];
+      const owned = SAVE.ownedSkins.includes(skin.id);
+      const equipped = SAVE.equippedSkin === skin.id;
+      document.getElementById("skinNameLabel").textContent = skin.name;
+      document.getElementById("skinPerkLabel").textContent = skin.perk;
+      const actBtn = document.getElementById("btnSkinAction");
+      if (equipped) {
+        actBtn.textContent = "EQUIPPED ✓";
+        actBtn.className = "skin-action-btn equipped";
+        actBtn.disabled = false;
+      } else if (owned) {
+        actBtn.textContent = "EQUIP";
+        actBtn.className = "skin-action-btn";
+        actBtn.disabled = false;
+      } else {
+        actBtn.textContent = `UNLOCK ${skin.cost}⚡`;
+        actBtn.className = "skin-action-btn";
+        actBtn.disabled = SAVE.volts < skin.cost;
+      }
+
+      // 5-Level Selector Grid
+      const grid = document.getElementById("levelGrid");
+      grid.innerHTML = "";
+      LEVELS.forEach((lv) => {
+        const unlocked = lv.num <= SAVE.unlockedLevel;
+        const grade = SAVE.levelGrades[String(lv.num)];
+        const card = document.createElement("button");
+        card.type = "button";
+        card.disabled = !unlocked;
+        card.className = "lvl-card" + (lv.num === G.selectedLevel ? " selected" : "") + (grade ? " cleared" : "");
+        card.innerHTML = `
+          <span class="lvl-num">${unlocked ? `LVL ${lv.num}` : "🔒"}</span>
+          <span class="lvl-name">${lv.name}</span>
+          <span class="lvl-mods">${lv.modules.length} MODS</span>
+          ${grade ? `<span class="lvl-grade">RANK ${grade}</span>` : ""}
+        `;
+        card.addEventListener("click", () => {
+          if (!unlocked) return;
+          SFX.init(); SFX.switchSnap(true);
+          G.selectedLevel = lv.num;
+          renderHomeUI();
+        });
+        grid.appendChild(card);
+      });
+
+      const selCfg = LEVELS[G.selectedLevel - 1];
+      document.getElementById("levelDescPreview").textContent = `LVL ${selCfg.num}: ${selCfg.summary}`;
+      document.getElementById("btnLaunch").textContent = `START LEVEL ${selCfg.num}`;
+    }
+
+    function renderUpgradesModal() {
+      document.getElementById("shopVolts").textContent = SAVE.volts;
+      const list = document.getElementById("upgradeList");
+      list.innerHTML = "";
+      UPGRADES.forEach((u) => {
+        const cur = SAVE.upgrades[u.id] || 0;
+        const maxed = cur >= u.max;
+        const cost = maxed ? 0 : u.costs[cur];
+        const card = document.createElement("div");
+        card.className = "upg-card";
+        let pips = "";
+        for (let i = 0; i < u.max; i++) pips += `<span class="upg-pip ${i < cur ? "on" : ""}"></span>`;
+        card.innerHTML = `
+          <div>
+            <strong>${u.name} (LV ${cur}/${u.max})</strong>
+            <small>${u.desc}</small>
+            <div class="upg-pips">${pips}</div>
+          </div>
+          <button type="button" class="buy-btn ${maxed ? "maxed" : ""}" ${maxed || SAVE.volts < cost ? "disabled" : ""}>
+            ${maxed ? "MAXED ✓" : `${cost}⚡`}
+          </button>
+        `;
+        const btn = card.querySelector("button");
+        if (!maxed) {
+          btn.addEventListener("click", () => {
+            if (SAVE.volts < cost) return;
+            SFX.init(); SFX.moduleClear(1.5);
+            SAVE.volts -= cost;
+            SAVE.upgrades[u.id] = cur + 1;
+            persistSave();
+            renderUpgradesModal();
+            renderHomeUI();
+          });
+        }
+        list.appendChild(card);
+      });
+    }
+
+    function renderTrophiesModal() {
+      const grid = document.getElementById("trophyGrid");
+      grid.innerHTML = "";
+      TROPHIES.forEach((tr) => {
+        const got = SAVE.trophies.includes(tr.id);
+        const card = document.createElement("div");
+        card.className = "trophy-card" + (got ? " unlocked" : "");
+        card.innerHTML = `
+          <strong>${got ? "★ " : "☆ "}${tr.name}</strong>
+          <span>${tr.desc}</span>
+          <div class="trophy-reward">${got ? "CLAIMED ✓" : `REWARD: +${tr.reward}⚡`}</div>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    /* =========================================================================
+       BUTTON WIRING
+    ========================================================================= */
+    document.getElementById("btnPrevSkin").addEventListener("click", () => {
+      SFX.init(); SFX.dialDetent(820);
+      SHOW.skinIdx = (SHOW.skinIdx - 1 + SKINS.length) % SKINS.length;
+      renderHomeUI();
+    });
+    document.getElementById("btnNextSkin").addEventListener("click", () => {
+      SFX.init(); SFX.dialDetent(980);
+      SHOW.skinIdx = (SHOW.skinIdx + 1) % SKINS.length;
+      renderHomeUI();
+    });
+    document.getElementById("btnSkinAction").addEventListener("click", () => {
+      SFX.init();
+      const skin = SKINS[SHOW.skinIdx];
+      if (SAVE.ownedSkins.includes(skin.id)) {
+        SAVE.equippedSkin = skin.id;
+        SFX.switchSnap(true);
+        persistSave();
+        rebuildSteelTexture(skin);
+        renderHomeUI();
+      } else if (SAVE.volts >= skin.cost) {
+        SAVE.volts -= skin.cost;
+        SAVE.ownedSkins.push(skin.id);
+        SAVE.equippedSkin = skin.id;
+        SFX.levelWinFanfare();
+        persistSave();
+        unlockTrophy("skin_fan");
+        rebuildSteelTexture(skin);
+        renderHomeUI();
+      }
+    });
+
+    document.querySelectorAll(".mode-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        SFX.init(); SFX.switchSnap(true);
+        G.difficulty = btn.dataset.diff;
+        document.querySelectorAll(".mode-btn").forEach((b) => b.classList.toggle("active", b === btn));
+      });
+    });
+
+    document.getElementById("btnLaunch").addEventListener("click", () => startLevel(G.selectedLevel));
+    document.getElementById("btnHint").addEventListener("click", triggerHint);
+    document.getElementById("btnMenuTop").addEventListener("click", () => { SFX.switchSnap(false); returnToHome(); });
+
+    document.getElementById("btnOpenUpgrades").addEventListener("click", () => {
+      SFX.init(); SFX.switchSnap(true); renderUpgradesModal();
+      document.getElementById("ovUpgrades").classList.add("open");
+    });
+    document.getElementById("btnCloseUpgrades").addEventListener("click", () => {
+      SFX.switchSnap(false); document.getElementById("ovUpgrades").classList.remove("open");
+    });
+    document.getElementById("btnOpenTrophies").addEventListener("click", () => {
+      SFX.init(); SFX.switchSnap(true); renderTrophiesModal();
+      document.getElementById("ovTrophies").classList.add("open");
+    });
+    document.getElementById("btnCloseTrophies").addEventListener("click", () => {
+      SFX.switchSnap(false); document.getElementById("ovTrophies").classList.remove("open");
+    });
+
+    document.getElementById("btnEndPrimary").addEventListener("click", () => {
+      if (G.mode === "WON" && G.levelNum < 5) startLevel(G.levelNum + 1);
+      else startLevel(G.levelNum);
+    });
+    document.getElementById("btnEndShop").addEventListener("click", () => {
+      SFX.switchSnap(true); renderUpgradesModal();
+      document.getElementById("ovUpgrades").classList.add("open");
+    });
+    document.getElementById("btnEndHome").addEventListener("click", () => {
+      SFX.switchSnap(false); returnToHome();
+    });
+
+    const btnSound = document.getElementById("btnSound");
+    btnSound.addEventListener("click", () => {
+      const enabled = SFX.toggle(); btnSound.setAttribute("aria-pressed", String(enabled));
+      document.getElementById("icoOn").style.display = enabled ? "block" : "none";
+      document.getElementById("icoOff").style.display = enabled ? "none" : "block";
+    });
+
+    buildLevel(1);
+    renderHomeUI();
+    resize();
+    window.addEventListener("resize", resize);
+    requestAnimationFrame(frame);
+  })();
+  </script>
+</body>
+</html>
