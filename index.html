@@ -8,7 +8,10 @@
   <meta name="theme-color" content="#07090c" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="REDWIRE" />
   <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="64x64" href="./assets/favicon-64.png" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%23101417'/%3E%3Cpath d='M5 22 Q16 6 27 22' fill='none' stroke='%23ef4444' stroke-width='3.5' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='14' r='3' fill='%23fbbf24'/%3E%3C/svg%3E" />
   <style>
     :root {
@@ -279,6 +282,7 @@
       opacity: 0; pointer-events: none; transition: opacity 0.2s ease;
     }
     .drawer-ov.open { opacity: 1; pointer-events: auto; }
+    #ovUpgrades, #ovTrophies { z-index: 75; }
 
     .metal-panel {
       position: relative; width: min(100%, 480px); max-height: 88vh; overflow-y: auto;
@@ -446,6 +450,7 @@
       <div class="home-nav">
         <div class="volt-pill">⚡ <span id="homeVolts">0</span> VOLTS</div>
         <div class="home-nav-btns">
+          <button id="btnInstallApp" class="nav-chip" type="button" title="Install as Phone App">+ APP</button>
           <button id="btnOpenUpgrades" class="nav-chip accent" type="button">⚡ UPGRADES</button>
           <button id="btnOpenTrophies" class="nav-chip trophy" type="button">★ TROPHIES <span id="trophyCountBadge">0/8</span></button>
         </div>
@@ -677,54 +682,93 @@
        MECHANICAL FOLEY & CELEBRATION AUDIO ENGINE
     ========================================================================= */
     const SFX = (() => {
-      let ctx = null, on = true, steamNode = null, steamGain = null, alarmTick = 0;
+      let ctx = null, masterGain = null, unlocked = false, on = true, steamNode = null, steamGain = null, alarmTick = 0;
+
+      function setPlaybackSession() {
+        try {
+          if (navigator && navigator.audioSession && navigator.audioSession.type !== "playback") {
+            navigator.audioSession.type = "playback";
+          }
+        } catch {}
+      }
 
       function init() {
         if (!on) return null;
-        if (!ctx) {
-          const AC = window.AudioContext || window.webkitAudioContext;
-          if (!AC) return null;
-          ctx = new AC();
-        }
-        if (ctx.state === "suspended") ctx.resume().catch(() => {});
+        try {
+          setPlaybackSession();
+          if (!ctx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (!AC) return null;
+            ctx = new AC();
+            const comp = ctx.createDynamicsCompressor();
+            comp.threshold.setValueAtTime(-14, ctx.currentTime);
+            comp.knee.setValueAtTime(16, ctx.currentTime);
+            comp.ratio.setValueAtTime(4.5, ctx.currentTime);
+            masterGain = ctx.createGain();
+            masterGain.gain.setValueAtTime(1.65, ctx.currentTime);
+            masterGain.connect(comp);
+            comp.connect(ctx.destination);
+          }
+          if (ctx.state === "suspended") ctx.resume().catch(() => {});
+          if (!unlocked && ctx.createBuffer) {
+            const buf = ctx.createBuffer(1, 1, 22050);
+            const src = ctx.createBufferSource();
+            src.buffer = buf;
+            src.connect(ctx.destination);
+            src.start(0);
+            unlocked = true;
+          }
+        } catch { return null; }
         return ctx;
       }
 
-      function toggle() { on = !on; if (!on) setSteam(false); return on; }
+      const out = () => masterGain || (ctx ? ctx.destination : null);
+      ["touchstart", "touchend", "pointerdown", "click"].forEach((ev) => {
+        window.addEventListener(ev, () => {
+          if (on && (!ctx || ctx.state !== "running" || !unlocked)) init();
+        }, { passive: true });
+      });
+
+      function toggle() {
+        on = !on;
+        if (!on) setSteam(false);
+        else { init(); switchSnap(true); }
+        return on;
+      }
 
       function latchOpen() {
         const c = init(); if (!c) return;
-        const t = c.currentTime;
+        const dest = out(), t = c.currentTime;
         [0, 0.08].forEach((off, i) => {
           const o = c.createOscillator(), g = c.createGain();
           o.type = "triangle";
           o.frequency.setValueAtTime(i === 0 ? 440 : 290, t + off);
           o.frequency.exponentialRampToValueAtTime(55, t + off + 0.11);
-          g.gain.setValueAtTime(0.24, t + off);
+          g.gain.setValueAtTime(0.28, t + off);
           g.gain.exponentialRampToValueAtTime(0.001, t + off + 0.13);
-          o.connect(g); g.connect(c.destination); o.start(t + off); o.stop(t + off + 0.14);
+          o.connect(g); g.connect(dest); o.start(t + off); o.stop(t + off + 0.14);
         });
       }
 
       function tickClock(urgent = false) {
-        const c = init(); if (!c) return;
-        const t = c.currentTime;
+        const c = init(); if (!c || c.state !== "running") return;
+        const dest = out(), t = c.currentTime;
         const o = c.createOscillator(), g = c.createGain();
         o.type = urgent ? "square" : "triangle";
         o.frequency.setValueAtTime(urgent ? 1380 : 900, t);
         o.frequency.exponentialRampToValueAtTime(urgent ? 640 : 420, t + 0.022);
-        g.gain.setValueAtTime(urgent ? 0.065 : 0.025, t);
+        g.gain.setValueAtTime(urgent ? 0.085 : 0.036, t);
         g.gain.exponentialRampToValueAtTime(0.001, t + 0.026);
-        o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + 0.03);
+        o.connect(g); g.connect(dest); o.start(t); o.stop(t + 0.03);
       }
 
       function wireSnip(good = true) {
         const c = init(); if (!c) return;
-        const t = c.currentTime;
+        const dest = out(), t = c.currentTime;
         const o = c.createOscillator(), g = c.createGain();
         o.type = "sawtooth"; o.frequency.setValueAtTime(2600, t); o.frequency.exponentialRampToValueAtTime(340, t + 0.055);
-        g.gain.setValueAtTime(0.18, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
-        o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + 0.065);
+        g.gain.setValueAtTime(0.22, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
+        o.connect(g); g.connect(dest); o.start(t); o.stop(t + 0.065);
 
         const len = Math.floor(c.sampleRate * 0.14);
         const buf = c.createBuffer(1, len, c.sampleRate);
@@ -732,62 +776,62 @@
         for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (c.sampleRate * 0.035));
         const s = c.createBufferSource(); s.buffer = buf;
         const f = c.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = good ? 2200 : 850;
-        const sg = c.createGain(); sg.gain.value = good ? 0.15 : 0.36;
-        s.connect(f); f.connect(sg); sg.connect(c.destination); s.start(t);
+        const sg = c.createGain(); sg.gain.value = good ? 0.22 : 0.42;
+        s.connect(f); f.connect(sg); sg.connect(dest); s.start(t);
       }
 
       function dialDetent(freq = 900) {
         const c = init(); if (!c) return;
-        const t = c.currentTime;
+        const dest = out(), t = c.currentTime;
         const o = c.createOscillator(), g = c.createGain();
-        o.type = "triangle"; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(freq * 0.48, t + 0.018);
-        g.gain.setValueAtTime(0.06, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.022);
-        o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + 0.025);
+        o.type = "triangle"; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(freq * 0.48, t + 0.02);
+        g.gain.setValueAtTime(0.095, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.024);
+        o.connect(g); g.connect(dest); o.start(t); o.stop(t + 0.028);
       }
 
       function plugClunk(good = true) {
         const c = init(); if (!c) return;
-        const t = c.currentTime;
+        const dest = out(), t = c.currentTime;
         const o = c.createOscillator(), g = c.createGain();
         o.type = "triangle";
         o.frequency.setValueAtTime(good ? 640 : 210, t);
         o.frequency.exponentialRampToValueAtTime(good ? 180 : 75, t + 0.075);
-        g.gain.setValueAtTime(0.22, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.085);
-        o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + 0.09);
+        g.gain.setValueAtTime(0.26, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.085);
+        o.connect(g); g.connect(dest); o.start(t); o.stop(t + 0.09);
       }
 
       function keypadBeep(digit) {
         const c = init(); if (!c) return;
-        const t = c.currentTime;
+        const dest = out(), t = c.currentTime;
         const rows = [697, 770, 852], cols = [1209, 1336, 1477];
         const idx = Math.max(0, Math.min(8, digit - 1));
         [rows[Math.floor(idx / 3)], cols[idx % 3]].forEach((f) => {
           const o = c.createOscillator(), g = c.createGain();
           o.type = "sine"; o.frequency.value = f;
-          g.gain.setValueAtTime(0.075, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.085);
-          o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + 0.09);
+          g.gain.setValueAtTime(0.11, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+          o.connect(g); g.connect(dest); o.start(t); o.stop(t + 0.095);
         });
       }
 
       function switchSnap(up = true) {
         const c = init(); if (!c) return;
-        const t = c.currentTime;
+        const dest = out(), t = c.currentTime;
         const o = c.createOscillator(), g = c.createGain();
         o.type = "square"; o.frequency.setValueAtTime(up ? 1560 : 940, t); o.frequency.exponentialRampToValueAtTime(up ? 580 : 300, t + 0.032);
-        g.gain.setValueAtTime(0.11, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.036);
-        o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + 0.04);
+        g.gain.setValueAtTime(0.14, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.036);
+        o.connect(g); g.connect(dest); o.start(t); o.stop(t + 0.04);
       }
 
       function hintPing() {
         const c = init(); if (!c) return;
-        const t = c.currentTime;
+        const dest = out(), t = c.currentTime;
         [880, 1318.5].forEach((freq, i) => {
           const o = c.createOscillator(), g = c.createGain();
           o.type = "sine"; o.frequency.value = freq;
           g.gain.setValueAtTime(0.001, t + i * 0.06);
-          g.gain.linearRampToValueAtTime(0.12, t + i * 0.06 + 0.01);
+          g.gain.linearRampToValueAtTime(0.16, t + i * 0.06 + 0.01);
           g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.06 + 0.25);
-          o.connect(g); g.connect(c.destination); o.start(t + i * 0.06); o.stop(t + i * 0.06 + 0.26);
+          o.connect(g); g.connect(dest); o.start(t + i * 0.06); o.stop(t + i * 0.06 + 0.26);
         });
       }
 
@@ -800,6 +844,7 @@
           return;
         }
         const c = init(); if (!c || steamNode) return;
+        const dest = out();
         const len = c.sampleRate * 1.5;
         const buf = c.createBuffer(1, len, c.sampleRate);
         const d = buf.getChannelData(0);
@@ -807,83 +852,83 @@
         const s = c.createBufferSource(); s.buffer = buf; s.loop = true;
         const f = c.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = 2600; f.Q.value = 0.8;
         const g = c.createGain();
-        g.gain.setValueAtTime(0.001, c.currentTime); g.gain.linearRampToValueAtTime(0.085, c.currentTime + 0.06);
-        s.connect(f); f.connect(g); g.connect(c.destination); s.start();
+        g.gain.setValueAtTime(0.001, c.currentTime); g.gain.linearRampToValueAtTime(0.12, c.currentTime + 0.06);
+        s.connect(f); f.connect(g); g.connect(dest); s.start();
         steamNode = s; steamGain = g;
       }
 
       function moduleClear(combo = 1) {
         const c = init(); if (!c) return;
-        const t = c.currentTime;
+        const dest = out(), t = c.currentTime;
         const pitch = 1 + Math.min(0.45, (combo - 1) * 0.12);
         const o0 = c.createOscillator(), g0 = c.createGain();
         o0.type = "sine"; o0.frequency.setValueAtTime(175, t); o0.frequency.exponentialRampToValueAtTime(48, t + 0.14);
-        g0.gain.setValueAtTime(0.28, t); g0.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
-        o0.connect(g0); g0.connect(c.destination); o0.start(t); o0.stop(t + 0.17);
+        g0.gain.setValueAtTime(0.32, t); g0.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+        o0.connect(g0); g0.connect(dest); o0.start(t); o0.stop(t + 0.17);
 
         [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
           const o = c.createOscillator(), g = c.createGain();
           o.type = "triangle"; o.frequency.value = freq * pitch;
-          g.gain.setValueAtTime(0.001, t + i * 0.042); g.gain.linearRampToValueAtTime(0.095, t + i * 0.042 + 0.01);
+          g.gain.setValueAtTime(0.001, t + i * 0.042); g.gain.linearRampToValueAtTime(0.13, t + i * 0.042 + 0.01);
           g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.042 + 0.28);
-          o.connect(g); g.connect(c.destination); o.start(t + i * 0.042); o.stop(t + i * 0.042 + 0.3);
+          o.connect(g); g.connect(dest); o.start(t + i * 0.042); o.stop(t + i * 0.042 + 0.3);
         });
       }
 
       function levelWinFanfare() {
         const c = init(); if (!c) return;
-        const t = c.currentTime;
+        const dest = out(), t = c.currentTime;
         [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((freq, i) => {
           const o = c.createOscillator(), g = c.createGain();
           o.type = "triangle"; o.frequency.value = freq;
           g.gain.setValueAtTime(0.001, t + i * 0.07);
-          g.gain.linearRampToValueAtTime(0.11, t + i * 0.07 + 0.015);
+          g.gain.linearRampToValueAtTime(0.15, t + i * 0.07 + 0.015);
           g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.07 + 0.55);
-          o.connect(g); g.connect(c.destination); o.start(t + i * 0.07); o.stop(t + i * 0.07 + 0.58);
+          o.connect(g); g.connect(dest); o.start(t + i * 0.07); o.stop(t + i * 0.07 + 0.58);
         });
       }
 
       function strikeBuzz() {
         const c = init(); if (!c) return;
-        const t = c.currentTime;
+        const dest = out(), t = c.currentTime;
         [152, 142].forEach((freq) => {
           const o = c.createOscillator(), g = c.createGain();
           o.type = "sawtooth"; o.frequency.value = freq;
           const f = c.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 680;
-          g.gain.setValueAtTime(0.19, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
-          o.connect(f); f.connect(g); g.connect(c.destination); o.start(t); o.stop(t + 0.38);
+          g.gain.setValueAtTime(0.24, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
+          o.connect(f); f.connect(g); g.connect(dest); o.start(t); o.stop(t + 0.38);
         });
       }
 
       function alarmBeep(now) {
         if (now - alarmTick < 400) return;
         alarmTick = now;
-        const c = init(); if (!c) return;
-        const t = c.currentTime;
+        const c = init(); if (!c || c.state !== "running") return;
+        const dest = out(), t = c.currentTime;
         const o = c.createOscillator(), g = c.createGain();
         o.type = "sawtooth"; o.frequency.setValueAtTime(760, t); o.frequency.linearRampToValueAtTime(990, t + 0.13);
         const f = c.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 1600;
-        g.gain.setValueAtTime(0.075, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
-        o.connect(f); f.connect(g); g.connect(c.destination); o.start(t); o.stop(t + 0.16);
+        g.gain.setValueAtTime(0.1, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
+        o.connect(f); f.connect(g); g.connect(dest); o.start(t); o.stop(t + 0.16);
       }
 
       function detonate() {
         setSteam(false);
         const c = init(); if (!c) return;
-        const t = c.currentTime;
+        const dest = out(), t = c.currentTime;
         const len = Math.floor(c.sampleRate * 0.9);
         const buf = c.createBuffer(1, len, c.sampleRate);
         const d = buf.getChannelData(0);
         for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (c.sampleRate * 0.22));
         const s = c.createBufferSource(); s.buffer = buf;
         const f = c.createBiquadFilter(); f.type = "lowpass"; f.frequency.setValueAtTime(2200, t); f.frequency.exponentialRampToValueAtTime(85, t + 0.85);
-        const g = c.createGain(); g.gain.setValueAtTime(0.7, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.88);
-        s.connect(f); f.connect(g); g.connect(c.destination); s.start(t);
+        const g = c.createGain(); g.gain.setValueAtTime(0.75, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.88);
+        s.connect(f); f.connect(g); g.connect(dest); s.start(t);
 
         const o = c.createOscillator(), og = c.createGain();
         o.type = "sine"; o.frequency.setValueAtTime(112, t); o.frequency.exponentialRampToValueAtTime(22, t + 0.65);
-        og.gain.setValueAtTime(0.58, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.68);
-        o.connect(og); og.connect(c.destination); o.start(t); o.stop(t + 0.7);
+        og.gain.setValueAtTime(0.62, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.68);
+        o.connect(og); og.connect(dest); o.start(t); o.stop(t + 0.7);
       }
 
       return { init, toggle, latchOpen, tickClock, wireSnip, dialDetent, plugClunk, keypadBeep, switchSnap, hintPing, setSteam, moduleClear, levelWinFanfare, strikeBuzz, alarmBeep, detonate };
@@ -1182,7 +1227,8 @@
       const path = patterns[Math.floor(Math.random() * patterns.length)];
       const inRow = path[0][0], outRow = path[path.length - 1][0];
       const onPath = new Set(path.map(([r, c]) => r * 3 + c));
-      const tiles = Array.from({ length: 9 }, () => ({ kind: Math.random() < 0.5 ? "bend" : "straight", rot: Math.floor(Math.random() * 4), targetRot: 0, visualDeg: 0, lit: false, onPath: false }));
+      // Non-path cells are fixed IC microchip obstacles so 100% of rotatable pipes form the real circuit!
+      const tiles = Array.from({ length: 9 }, () => ({ kind: "block", rot: 0, targetRot: 0, visualDeg: 0, lit: false, onPath: false }));
       const dirBetween = (a, b) => (b[0] < a[0] ? 0 : b[1] > a[1] ? 1 : b[0] > a[0] ? 2 : 3);
 
       for (let i = 0; i < path.length; i++) {
@@ -1206,7 +1252,7 @@
 
       const offPath = [];
       for (let i = 0; i < 9; i++) if (!onPath.has(i)) offPath.push(i);
-      const shortIdx = (lvl >= 3 || G.difficulty === "expert") && offPath.length ? offPath[Math.floor(Math.random() * offPath.length)] : -1;
+      const shortIdx = (lvl >= 5) && offPath.length ? offPath[Math.floor(Math.random() * offPath.length)] : -1;
       if (shortIdx >= 0) tiles[shortIdx].kind = "tee";
 
       const mod = {
@@ -1274,20 +1320,39 @@
       };
     }
 
+    function getOscMatchPct(mod) {
+      const tCycles = 1.5 + mod.target * 2.5, pCycles = 1.5 + mod.value * 2.5;
+      let sumSq = 0;
+      const samples = 28;
+      for (let i = 0; i <= samples; i++) {
+        const u = i / samples;
+        const yT = Math.sin(u * Math.PI * 2 * tCycles) * mod.targetAmp;
+        const yP = Math.sin(u * Math.PI * 2 * pCycles) * mod.amp;
+        sumSq += (yT - yP) * (yT - yP);
+      }
+      const rms = Math.sqrt(sumSq / (samples + 1));
+      return Math.max(0, Math.min(100, Math.round((1 - rms / 0.55) * 100)));
+    }
+
+    function isOscAligned(mod) {
+      const req = SAVE.equippedSkin === "emerald" ? 93 : 95;
+      return getOscMatchPct(mod) >= req && Math.abs(mod.value - mod.target) <= mod.tolFreq && Math.abs(mod.amp - mod.targetAmp) <= mod.tolAmp;
+    }
+
     function createDialModule(lvl) {
       const dual = lvl >= 3 || G.difficulty === "expert";
-      const targetFreq = 0.22 + Math.random() * 0.62;
-      const startFreq = (targetFreq + 0.35 + Math.random() * 0.28) % 1;
-      const targetAmp = dual ? 0.32 + Math.random() * 0.56 : 0.72;
-      const startAmp = dual ? (targetAmp > 0.6 ? 0.26 : 0.88) : 0.72;
+      const targetFreq = 0.20 + Math.random() * 0.62;
+      const startFreq = (targetFreq + 0.36 + Math.random() * 0.28) % 1;
+      const targetAmp = dual ? 0.34 + Math.random() * 0.54 : 0.72;
+      const startAmp = dual ? (targetAmp > 0.6 ? 0.28 : 0.88) : 0.72;
       const emerald = SAVE.equippedSkin === "emerald";
       return {
         type: "dial", title: "OSCILLOSCOPE", hint: dual ? "DRAG FREQ + AMP" : "MATCH WAVE",
         dual, value: startFreq, target: targetFreq, amp: startAmp, targetAmp,
-        tolFreq: 0.022 + (emerald ? 0.005 : 0),
-        tolAmp: 0.055 + (emerald ? 0.015 : 0),
+        tolFreq: 0.015 + (emerald ? 0.005 : 0),
+        tolAmp: 0.045 + (emerald ? 0.015 : 0),
         lockProg: 0, angleF: startFreq * Math.PI * 3, angleA: startAmp * Math.PI * 3,
-        lastDetentF: Math.floor(startFreq * 28), lastDetentA: Math.floor(startAmp * 28),
+        lastDetentF: Math.floor(startFreq * 36), lastDetentA: Math.floor(startAmp * 30),
         solved: false, errFlash: 0, rect: { x: 0, y: 0, w: 0, h: 0 }
       };
     }
@@ -1948,7 +2013,7 @@
         } else if (mod.type === "gridlock") {
           const gl = getGridlockLayout(mod);
           const c = Math.floor((x - gl.gx) / gl.size), r = Math.floor((y - gl.gy) / gl.size);
-          if (c >= 0 && c < 3 && r >= 0 && r < 3) {
+          if (c >= 0 && c < 3 && r >= 0 && r < 3 && mod.tiles[r * 3 + c].kind !== "block") {
             G.hover = { mod, kind: "tile", idx: r * 3 + c }; canvas.style.cursor = "pointer"; return;
           }
         } else if (mod.type === "keypad") {
@@ -2090,6 +2155,7 @@
           const col = Math.floor((x - gl.gx) / gl.size), row = Math.floor((y - gl.gy) / gl.size);
           if (col >= 0 && col < 3 && row >= 0 && row < 3) {
             const tile = mod.tiles[row * 3 + col];
+            if (tile.kind === "block") { SFX.dialDetent(260); return; }
             tile.rot = (tile.rot + 1) % 4;
             SFX.switchSnap(true);
             solveGridEnergy(mod);
@@ -2423,8 +2489,22 @@
           const idx = r * 3 + c, tile = mod.tiles[idx];
           const tx = gx + c * size, ty = gy + r * size;
           const isShort = idx === mod.shortIdx;
+          const isBlock = tile.kind === "block";
           const hov = G.hover.mod === mod && G.hover.kind === "tile" && G.hover.idx === idx;
           const hinted = idx === hintIdx;
+
+          if (isBlock) {
+            ctx.fillStyle = "#0b0f14";
+            ctx.strokeStyle = "#1f2933";
+            ctx.lineWidth = 1;
+            ctx.beginPath(); ctx.roundRect(tx + 3, ty + 3, size - 6, size - 6, 4); ctx.fill(); ctx.stroke();
+            const cx = tx + size * 0.5, cy = ty + size * 0.5;
+            ctx.fillStyle = "#161d24"; ctx.strokeStyle = "#2b3642"; ctx.lineWidth = 1;
+            ctx.beginPath(); ctx.roundRect(cx - size * 0.24, cy - size * 0.24, size * 0.48, size * 0.48, 2); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = "#475569"; ctx.font = "800 7.5px ui-monospace, Menlo, monospace"; ctx.textAlign = "center";
+            ctx.fillText("IC", cx, cy + 2.8);
+            continue;
+          }
 
           ctx.fillStyle = isShort ? "#261013" : (hov ? "#1a2531" : "#111820");
           ctx.strokeStyle = hinted ? "#38bdf8" : (isShort ? (tile.lit ? "#ff5252" : "#7f1d1d") : (hov ? "#fde68a" : (tile.lit ? "rgba(251, 191, 36, 0.55)" : "#26313d")));
@@ -2555,9 +2635,10 @@
       ctx.beginPath(); ctx.moveTo(crtX, crtY + crtH * 0.5); ctx.lineTo(crtX + crtW, crtY + crtH * 0.5); ctx.stroke();
 
       const midY = crtY + crtH * 0.5;
-      const tCycles = 1.6 + mod.target * 4.4, pCycles = 1.6 + mod.value * 4.4;
+      const tCycles = 1.5 + mod.target * 2.5, pCycles = 1.5 + mod.value * 2.5;
       const tAmp = crtH * 0.42 * mod.targetAmp, pAmp = crtH * 0.42 * mod.amp;
-      const aligned = Math.abs(mod.value - mod.target) <= mod.tolFreq && Math.abs(mod.amp - mod.targetAmp) <= mod.tolAmp;
+      const syncPct = mod.solved ? 100 : getOscMatchPct(mod);
+      const aligned = isOscAligned(mod);
 
       ctx.strokeStyle = "rgba(245, 158, 11, 0.72)"; ctx.lineWidth = 2; ctx.setLineDash([5, 4]);
       ctx.beginPath();
@@ -2575,6 +2656,12 @@
         if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
       }
       ctx.stroke(); ctx.shadowBlur = 0;
+
+      // Live SYNC % telemetry inside CRT corner
+      ctx.font = "900 9px ui-monospace, Menlo, monospace";
+      ctx.fillStyle = mod.solved || aligned ? "#4ade80" : "rgba(186, 230, 253, 0.8)";
+      ctx.textAlign = "right";
+      ctx.fillText(mod.solved ? "LOCKED 100%" : `SYNC ${syncPct}%`, crtX + crtW - 6, crtY + 12);
       ctx.restore();
 
       dials.forEach((d, idx) => {
@@ -3081,9 +3168,9 @@
           if (mod.type === "wires") {
             mod.wires.forEach((w) => { if (w.recoil > 0) w.recoil = Math.max(0, w.recoil - dt * 3); });
           } else if (mod.type === "dial") {
-            const aligned = Math.abs(mod.value - mod.target) <= mod.tolFreq && Math.abs(mod.amp - mod.targetAmp) <= mod.tolAmp;
+            const aligned = isOscAligned(mod);
             if (aligned) {
-              // Gentle magnetic snap once already visually overlapping so locked wave sits 100% flush!
+              // Gentle magnetic snap once already visually overlapping (>=95% SYNC)!
               if (!G.pointer.down || G.pointer.activeMod !== mod) {
                 mod.value += (mod.target - mod.value) * Math.min(1, dt * 8);
                 mod.amp += (mod.targetAmp - mod.amp) * Math.min(1, dt * 8);
@@ -3093,7 +3180,7 @@
                 mod.value = mod.target; mod.amp = mod.targetAmp;
                 markModuleSolved(mod);
               }
-            } else mod.lockProg = Math.max(0, mod.lockProg - dt * 1.8);
+            } else mod.lockProg = Math.max(0, mod.lockProg - dt * 2.0);
           } else if (mod.type === "breaker") {
             if (checkBreakerValid(mod)) { mod.lockProg = Math.min(1, mod.lockProg + dt / 0.5); if (mod.lockProg >= 1) markModuleSolved(mod); }
             else mod.lockProg = Math.max(0, mod.lockProg - dt * 2.5);
@@ -3440,12 +3527,48 @@
       }
     });
 
+    // PWA Install App Button (Native prompt on Android/Desktop Chrome, clear guide on iOS Safari)
+    let deferredInstallPrompt = null;
+    const btnInstallApp = document.getElementById("btnInstallApp");
+    const isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+    if (isStandalone && btnInstallApp) btnInstallApp.style.display = "none";
+
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      if (btnInstallApp) btnInstallApp.style.display = "inline-flex";
+    });
+
+    if (btnInstallApp) {
+      btnInstallApp.addEventListener("click", () => {
+        SFX.init(); SFX.switchSnap(true);
+        if (deferredInstallPrompt) {
+          deferredInstallPrompt.prompt();
+          deferredInstallPrompt.userChoice.then(() => { deferredInstallPrompt = null; }).catch(() => {});
+        } else {
+          const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+          showHintToast(
+            isIOS
+              ? "IPHONE APP: TAP SHARE (⬆) → 'ADD TO HOME SCREEN' → ADD"
+              : "PHONE APP: OPEN BROWSER MENU (⋮) → 'INSTALL APP' / 'ADD TO HOME SCREEN'",
+            5600
+          );
+        }
+      });
+    }
+
     buildLevel(1);
     renderHomeUI();
     resize();
     window.addEventListener("resize", resize);
     if (window.visualViewport) window.visualViewport.addEventListener("resize", resize);
     requestAnimationFrame(frame);
+
+    if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js").catch(() => {});
+      });
+    }
   })();
   </script>
 </body>
