@@ -1,4 +1,4 @@
-const CACHE_NAME = 'redwire-v8';
+const CACHE_NAME = 'redwire-v9';
 const ASSETS = [
   './',
   './index.html',
