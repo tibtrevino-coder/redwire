@@ -372,15 +372,15 @@
     #stampTitle { font-family: var(--font-mono); font-size: clamp(22px, 5vw, 38px); font-weight: 900; letter-spacing: 0.12em; color: var(--ivory); }
     #stampBar.ok #stampTitle { color: var(--green-hi); }
     #stampBar.bad #stampTitle { color: #ff7373; }
-    #stampSub { font-family: var(--font-mono); font-size: 11px; font-weight: 800; letter-spacing: 0.14em; color: var(--amber-hi); margin-top: 2px; }
+    #stampSub { font-family: var(--font-mono); font-size: 13px; font-weight: 900; letter-spacing: 0.12em; color: var(--amber-hi); margin-top: 4px; }
 
     #hintToast {
       position: fixed; bottom: max(12px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%) translateY(20px);
       z-index: 80; pointer-events: none; opacity: 0; transition: opacity 0.18s, transform 0.18s;
-      max-width: min(92vw, 520px); padding: 9px 14px; border-radius: 5px;
-      background: #091d29; border: 1.5px solid #38bdf8;
-      box-shadow: 0 10px 30px rgba(0,0,0,0.85), 0 0 16px rgba(56, 189, 248, 0.3);
-      font-family: var(--font-mono); font-size: 11.5px; font-weight: 800; letter-spacing: 0.06em; color: #e0f2fe;
+      max-width: min(94vw, 560px); padding: 11px 16px; border-radius: 6px;
+      background: #091d29; border: 2px solid #38bdf8;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.88), 0 0 18px rgba(56, 189, 248, 0.35);
+      font-family: var(--font-mono); font-size: 13.5px; font-weight: 900; line-height: 1.35; letter-spacing: 0.05em; color: #e0f2fe;
       text-align: center;
     }
     #hintToast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
@@ -1405,24 +1405,25 @@
       const labels = shuffle([1, 2, 3, 4]);
       let prompt = "", targetPos = 0;
       if (stageIdx === 0) {
-        if (Math.random() < 0.5) { const num = 1 + Math.floor(Math.random() * 4); prompt = `S1/3: TAP NUM "${num}"`; targetPos = labels.indexOf(num); }
-        else { const pos = Math.floor(Math.random() * 4); prompt = `S1/3: TAP POS #${pos + 1}`; targetPos = pos; }
+        if (Math.random() < 0.5) { const num = 1 + Math.floor(Math.random() * 4); prompt = `TAP NUM "${num}"`; targetPos = labels.indexOf(num); }
+        else { const pos = Math.floor(Math.random() * 4); prompt = `TAP POS #${pos + 1}`; targetPos = pos; }
       } else if (stageIdx === 1) {
         const s1 = mod.history[0], r = Math.random();
-        if (r < 0.45) { prompt = "S2/3: SAME POS AS S1"; targetPos = s1.pos; }
-        else if (r < 0.85) { prompt = "S2/3: SAME NUM AS S1"; targetPos = labels.indexOf(s1.label); }
-        else { const num = 1 + Math.floor(Math.random() * 4); prompt = `S2/3: TAP NUM "${num}"`; targetPos = labels.indexOf(num); }
+        if (r < 0.45) { prompt = "SAME POS AS S1"; targetPos = s1.pos; }
+        else if (r < 0.85) { prompt = "SAME NUM AS S1"; targetPos = labels.indexOf(s1.label); }
+        else { const num = 1 + Math.floor(Math.random() * 4); prompt = `TAP NUM "${num}"`; targetPos = labels.indexOf(num); }
       } else {
         const s1 = mod.history[0], s2 = mod.history[1], r = Math.random();
-        if (r < 0.35) { prompt = "S3/3: SAME NUM AS S1"; targetPos = labels.indexOf(s1.label); }
-        else if (r < 0.7) { prompt = "S3/3: SAME POS AS S2"; targetPos = s2.pos; }
-        else { prompt = "S3/3: SAME NUM AS S2"; targetPos = labels.indexOf(s2.label); }
+        if (r < 0.35) { prompt = "SAME NUM AS S1"; targetPos = labels.indexOf(s1.label); }
+        else if (r < 0.7) { prompt = "SAME POS AS S2"; targetPos = s2.pos; }
+        else { prompt = "SAME NUM AS S2"; targetPos = labels.indexOf(s2.label); }
       }
       mod.labels = labels; mod.prompt = prompt; mod.targetPos = targetPos;
+      mod.hint = `STAGE ${stageIdx + 1}/3`;
     }
 
     function createMemoryModule() {
-      const mod = { type: "memory", title: "MEMORY", hint: "3 STAGES", stage: 0, history: [], labels: [1,2,3,4], prompt: "", targetPos: 0, solved: false, errFlash: 0, rect: { x: 0, y: 0, w: 0, h: 0 } };
+      const mod = { type: "memory", title: "MEMORY", hint: "STAGE 1/3", stage: 0, history: [], labels: [1,2,3,4], prompt: "", targetPos: 0, solved: false, errFlash: 0, rect: { x: 0, y: 0, w: 0, h: 0 } };
       buildMemoryStage(mod, 0);
       return mod;
     }
@@ -1477,13 +1478,13 @@
     function layoutChassis() {
       const padX = Math.max(8, Math.min(28, W * 0.03));
       const padTop = Math.max(44, Math.min(52, H * 0.068));
-      const padBot = Math.max(10, Math.min(20, H * 0.026));
+      const padBot = Math.max(8, Math.min(18, H * 0.022));
       const cw = Math.min(940, W - padX * 2);
-      const ch = Math.min(700, H - padTop - padBot);
+      const ch = Math.min(W < 560 ? 760 : 700, H - padTop - padBot);
       const cx = (W - cw) / 2;
       const cy = padTop + (H - padTop - padBot - ch) / 2;
       const headerH = Math.max(60, Math.min(76, ch * 0.132));
-      const specH = 22;
+      const specH = 28;
       G.chassis = { x: cx, y: cy, w: cw, h: ch, headerH, specH };
 
       const vw = cw < 460 ? Math.min(94, cw * 0.25) : Math.min(148, cw * 0.23);
@@ -1491,8 +1492,8 @@
       const sidePad = cw < 460 ? 10 : 16;
       G.ventBtnRect = { x: cx + cw - vw - sidePad, y: cy + 8, w: vw, h: vh };
 
-      const bodyX = cx + 12, bodyY = cy + headerH + specH + 10;
-      const bodyW = cw - 24, bodyH = ch - headerH - specH - 22;
+      const bodyX = cx + 12, bodyY = cy + headerH + specH + 8;
+      const bodyW = cw - 24, bodyH = ch - headerH - specH - 20;
       const n = G.modules.length, gap = 10;
       const isNarrow = W < 560;
       let cols = n <= 2 ? (isNarrow ? 1 : 2) : 2;
@@ -1848,7 +1849,7 @@
     }
     function pickClosestWire(mod, px, py) {
       const n = mod.wires.length;
-      const spacing = Math.max(16, (mod.rect.h - 68) / Math.max(1, n));
+      const spacing = Math.max(16, (mod.rect.h - 79) / Math.max(1, n));
       const maxDy = Math.min(20, spacing * 0.48);
       let best = null, bestDy = Infinity;
       for (const w of mod.wires) {
@@ -1868,24 +1869,24 @@
 
     function getWireGeometry(mod, idx) {
       const r = mod.rect, n = mod.wires.length;
-      const topY = r.y + 58, botY = r.y + r.h - 10;
+      const topY = r.y + 69, botY = r.y + r.h - 10;
       const y = topY + ((idx + 0.5) / n) * (botY - topY);
       return { x1: r.x + 22, y1: y, x2: r.x + r.w - 22, y2: y };
     }
 
     function getGridlockLayout(mod) {
       const { x, y, w, h } = mod.rect;
-      const padX = Math.max(26, w * 0.14);
-      const availW = w - padX * 2, availH = h - 46;
+      const padX = Math.max(30, w * 0.15);
+      const availW = w - padX * 2, availH = h - 50;
       const size = Math.max(28, Math.min(availW / 3, availH / 3, 64));
       const gridW = size * 3, gridH = size * 3;
-      const gx = x + (w - gridW) * 0.5, gy = y + 34 + (h - 42 - gridH) * 0.5;
+      const gx = x + (w - gridW) * 0.5, gy = y + 38 + (h - 46 - gridH) * 0.5;
       return { gx, gy, size, gridW, gridH };
     }
 
     function getKeypadLayout(mod) {
       const { x, y, w, h } = mod.rect;
-      const lcdH = Math.min(26, Math.max(20, h * 0.14)), lcdY = y + 32;
+      const lcdH = Math.min(32, Math.max(24, h * 0.16)), lcdY = y + 38;
       const gridTop = lcdY + lcdH + 6;
       const gridH = Math.max(42, (y + h - 8) - gridTop);
       const gridW = Math.min(w - 20, gridH * 1.56);
@@ -1898,12 +1899,12 @@
 
     function getSwitchLayout(mod) {
       const { x, y, w, h } = mod.rect;
-      const bannerY = y + 33, bannerH = 21;
-      const btnH = Math.min(32, Math.max(25, h * 0.15));
-      const btnW = Math.min(144, w - 22);
-      const btnRect = { x: x + (w - btnW) * 0.5, y: y + h - btnH - 8, w: btnW, h: btnH };
-      const swTop = bannerY + bannerH + 8;
-      const swH = Math.max(44, Math.min(82, btnRect.y - swTop - 20));
+      const bannerY = y + 37, bannerH = 27;
+      const btnH = Math.min(34, Math.max(26, h * 0.15));
+      const btnW = Math.min(156, w - 22);
+      const btnRect = { x: x + (w - btnW) * 0.5, y: y + h - btnH - 7, w: btnW, h: btnH };
+      const swTop = bannerY + bannerH + 6;
+      const swH = Math.max(40, Math.min(80, btnRect.y - swTop - 22));
       const pad = 10, gap = Math.min(10, Math.max(5, w * 0.03));
       const swW = (w - pad * 2 - gap * 3) / 4;
       const switches = [];
@@ -1913,24 +1914,24 @@
 
     function getDialLayout(mod) {
       const { x, y, w, h } = mod.rect;
-      const crtX = x + 10, crtY = y + 34, crtW = w - 20;
-      const crtH = Math.max(34, Math.min(72, (h - 50) * 0.36));
-      const labelH = 16, topGap = 10;
-      const availH = Math.max(44, (y + h - labelH - 6) - (crtY + crtH + topGap));
+      const crtX = x + 10, crtY = y + 38, crtW = w - 20;
+      const crtH = Math.max(38, Math.min(74, (h - 54) * 0.36));
+      const labelH = 17, topGap = 9;
+      const availH = Math.max(42, (y + h - labelH - 6) - (crtY + crtH + topGap));
       const cy = crtY + crtH + topGap + availH * 0.5;
       if (mod.dual) {
-        const rad = Math.max(16, Math.min(w * 0.16, (availH * 0.5) - 6, 36));
+        const rad = Math.max(16, Math.min(w * 0.16, (availH * 0.5) - 6, 35));
         return { crtX, crtY, crtW, crtH, rad, labelY: y + h - 7, dials: [{ id: "freq", label: "FREQ", cx: x + w * 0.30, cy }, { id: "amp", label: "AMP", cx: x + w * 0.70, cy }] };
       }
-      const rad = Math.max(18, Math.min(w * 0.21, (availH * 0.5) - 6, 40));
+      const rad = Math.max(18, Math.min(w * 0.21, (availH * 0.5) - 6, 39));
       return { crtX, crtY, crtW, crtH, rad, labelY: y + h - 7, dials: [{ id: "freq", label: "FREQ", cx: x + w * 0.5, cy }] };
     }
 
     function getPatchbayLayout(mod) {
       const { x, y, w, h } = mod.rect;
-      const topY = y + 40, botY = y + h - 14;
-      const lx = x + Math.max(36, w * 0.24);
-      const rx = x + w - Math.max(36, w * 0.24);
+      const topY = y + 42, botY = y + h - 14;
+      const lx = x + Math.max(40, w * 0.25);
+      const rx = x + w - Math.max(40, w * 0.25);
       const rad = Math.min(14, Math.max(10, (botY - topY) / (mod.count * 2.6)));
       const leftJacks = [], rightJacks = [];
       for (let i = 0; i < mod.count; i++) {
@@ -1943,10 +1944,10 @@
 
     function getBreakerLayout(mod) {
       const { x, y, w, h } = mod.rect;
-      const top = y + 44, bot = y + h - 24;
-      const trackH = Math.max(60, bot - top);
+      const top = y + 68, bot = y + h - 26;
+      const trackH = Math.max(54, bot - top);
       const trackW = Math.min(34, Math.max(20, w * 0.13));
-      const xs = [x + w * 0.24, x + w * 0.50, x + w * 0.76];
+      const xs = [x + w * 0.25, x + w * 0.50, x + w * 0.75];
       const rails = xs.map((cx, i) => ({
         idx: i, label: ["A", "B", "C"][i],
         cx, tx: cx - trackW * 0.5, top, bot, trackW, trackH,
@@ -1958,12 +1959,12 @@
 
     function getMemoryLayout(mod) {
       const { x, y, w, h } = mod.rect;
-      const lcdX = x + 10, lcdY = y + 34, lcdW = w - 20, lcdH = 26;
-      const top = lcdY + lcdH + 14;
+      const lcdX = x + 10, lcdY = y + 38, lcdW = w - 20, lcdH = 34;
+      const top = lcdY + lcdH + 16;
       const pad = 10, gap = Math.min(10, Math.max(5, w * 0.03));
       const bw = (w - pad * 2 - gap * 3) / 4;
-      const bh = Math.max(44, Math.min(72, y + h - top - 22));
-      const by = top + (y + h - top - 16 - bh) * 0.5;
+      const bh = Math.max(42, Math.min(72, y + h - top - 24));
+      const by = top + (y + h - top - 18 - bh) * 0.5;
       const btns = [];
       for (let i = 0; i < 4; i++) btns.push({ pos: i, label: mod.labels[i], x: x + pad + i * (bw + gap), y: by, w: bw, h: bh });
       return { lcdX, lcdY, lcdW, lcdH, btns };
@@ -1977,15 +1978,15 @@
       const by = y + h - bh - 10;
       const bleedBtn = { x: x + pad, y: by, w: bw, h: bh };
       const pumpBtn  = { x: x + pad + bw + gap, y: by, w: bw, h: bh };
-      const gRad = Math.min(w * 0.28, (by - (y + 34)) * 0.62, 54);
-      const gcx = x + w * 0.5, gcy = y + 34 + (by - (y + 34)) * 0.62;
+      const gRad = Math.min(w * 0.28, (by - (y + 38)) * 0.62, 54);
+      const gcx = x + w * 0.5, gcy = y + 38 + (by - (y + 38)) * 0.62;
       return { bleedBtn, pumpBtn, gcx, gcy, gRad };
     }
 
     function getMorseLayout(mod) {
       const { x, y, w, h } = mod.rect;
-      const lampY = y + 48, legendY = y + 72;
-      const gridTop = legendY + 24, gridH = Math.max(54, y + h - gridTop - 10);
+      const lampY = y + 52, legendY = y + 81;
+      const gridTop = legendY + 20, gridH = Math.max(54, y + h - gridTop - 10);
       const pad = 10, gap = 7;
       const bw = (w - pad * 2 - gap) / 2, bh = (gridH - gap) / 2;
       const opts = mod.options.map((code, i) => ({ code, x: x + pad + (i % 2) * (bw + gap), y: gridTop + Math.floor(i / 2) * (bh + gap), w: bw, h: bh }));
@@ -2373,6 +2374,22 @@
       ctx.restore();
     }
 
+    function drawFitText(c, text, x, y, maxW, maxPx, minPx = 9.5, weight = 900) {
+      let px = maxPx;
+      c.font = `${weight} ${px}px ui-monospace, Menlo, monospace`;
+      const m = c.measureText(text).width;
+      if (m > maxW && m > 0) {
+        px = Math.max(minPx, Math.floor((px * (maxW / m)) * 2) / 2);
+        c.font = `${weight} ${px}px ui-monospace, Menlo, monospace`;
+      }
+      c.fillText(text, x, y, maxW);
+    }
+
+    const SHORT_TITLES = {
+      "OSCILLOSCOPE": "SCOPE", "BINARY BANK": "BINARY", "SIGNAL LAMP": "SIGNAL",
+      "CIPHER PAD": "CIPHER", "LOAD RAILS": "LOAD", "PATCHBAY": "PATCH", "PRESSURE": "VALVE"
+    };
+
     function drawModuleFrame(mod, t) {
       const { x, y, w, h } = mod.rect;
       const skin = getSkin();
@@ -2387,32 +2404,65 @@
         : "rgba(148, 163, 184, 0.25)";
       ctx.lineWidth = mod.solved || hinted || mod.errFlash > 0.05 ? 2 : 1.2; ctx.stroke();
 
-      ctx.fillStyle = "rgba(255, 255, 255, 0.035)"; ctx.fillRect(x + 2, y + 2, w - 4, 26);
-      ctx.fillStyle = "rgba(0,0,0,0.45)"; ctx.fillRect(x + 2, y + 28, w - 4, 1);
+      ctx.fillStyle = "rgba(255, 255, 255, 0.04)"; ctx.fillRect(x + 2, y + 2, w - 4, 31);
+      ctx.fillStyle = "rgba(0,0,0,0.5)"; ctx.fillRect(x + 2, y + 33, w - 4, 1);
 
       const ledColor = mod.solved ? "#22c55e" : (mod.errFlash > 0.1 ? "#ef4444" : skin.trim);
       ctx.fillStyle = ledColor; ctx.shadowColor = ledColor; ctx.shadowBlur = 8;
-      ctx.beginPath(); ctx.arc(x + 14, y + 15, 4, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
+      ctx.beginPath(); ctx.arc(x + 13, y + 17.5, 4.2, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
 
-      const compact = w < 220;
-      ctx.font = `800 ${compact ? 9.5 : 10.5}px ui-monospace, Menlo, monospace`; ctx.fillStyle = "#e2e8f0"; ctx.textAlign = "left";
-      ctx.fillText(mod.title, x + 24, y + 18.5);
-      ctx.font = `700 ${compact ? 8.5 : 9.5}px ui-monospace, Menlo, monospace`; ctx.fillStyle = mod.solved ? "#4ade80" : skin.trim; ctx.textAlign = "right";
-      ctx.fillText(mod.solved ? "CLEAR ✓" : mod.hint, x + w - 10, y + 18.5);
+      const compact = w < 235;
+      const titleTxt = compact && SHORT_TITLES[mod.title] ? SHORT_TITLES[mod.title] : mod.title;
+      const titlePx = compact ? 11 : 12.5;
+      ctx.font = `900 ${titlePx}px ui-monospace, Menlo, monospace`;
+      ctx.fillStyle = "#f1f5f9"; ctx.textAlign = "left";
+      ctx.fillText(titleTxt, x + 22, y + 21.5);
+      const titleW = ctx.measureText(titleTxt).width;
+
+      const hasOwnBanner = mod.type === "wires" || mod.type === "switches" || mod.type === "breaker";
+      let badgeTxt = mod.solved ? "CLEAR ✓" : mod.hint;
+      if (!mod.solved && mod.type === "gridlock" && !compact) badgeTxt = "CONNECT IN→OUT";
+      if (!mod.solved && mod.type === "wires" && compact) badgeTxt = "CUT";
+      if (!mod.solved && mod.type === "switches" && compact) badgeTxt = "8·4·2·1";
+
+      const maxPillW = Math.max(58, (x + w - 7) - (x + 22 + titleW + 8));
+      ctx.font = `900 ${compact ? 11.5 : 13.5}px ui-monospace, Menlo, monospace`;
+      const desiredW = ctx.measureText(badgeTxt).width + 16;
+      const pillW = Math.min(maxPillW, Math.max(compact ? 64 : 88, desiredW));
+      const pillX = x + w - 7 - pillW, pillY = y + 6, pillH = 23;
+
+      if (mod.solved) {
+        ctx.fillStyle = "rgba(34, 197, 94, 0.24)";
+        ctx.strokeStyle = "#4ade80";
+      } else if (!hasOwnBanner) {
+        ctx.fillStyle = "rgba(245, 158, 11, 0.24)";
+        ctx.strokeStyle = "rgba(251, 191, 36, 0.85)";
+      } else {
+        ctx.fillStyle = "rgba(148, 163, 184, 0.12)";
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.34)";
+      }
+      ctx.lineWidth = !hasOwnBanner || mod.solved ? 1.3 : 1;
+      ctx.beginPath(); ctx.roundRect(pillX, pillY, pillW, pillH, 4); ctx.fill(); ctx.stroke();
+
+      ctx.fillStyle = mod.solved ? "#86efac" : (!hasOwnBanner ? "#fef08a" : "#cbd5e1");
+      ctx.textAlign = "center";
+      drawFitText(
+        ctx, badgeTxt, pillX + pillW * 0.5, pillY + 16,
+        pillW - 10, !hasOwnBanner || mod.solved ? (compact ? 12 : 13.5) : 11, 9, 900
+      );
       ctx.restore();
     }
 
     function drawWireModule(mod, t) {
       drawModuleFrame(mod, t);
       const { x, y, w } = mod.rect;
-      const compact = w < 220;
       const hintSet = isHintMod(mod) && Array.isArray(G.activeHint.data) ? new Set(G.activeHint.data) : null;
       ctx.save();
-      ctx.fillStyle = mod.solved ? "rgba(34,197,94,0.12)" : "rgba(245,158,11,0.14)";
-      ctx.strokeStyle = mod.solved ? "rgba(34,197,94,0.45)" : "rgba(245,158,11,0.45)";
-      ctx.lineWidth = 1; ctx.beginPath(); ctx.roundRect(x + 10, y + 32, w - 20, 20, 3); ctx.fill(); ctx.stroke();
-      ctx.font = `900 ${compact ? 9 : 10.5}px ui-monospace, Menlo, monospace`; ctx.fillStyle = mod.solved ? "#86efac" : "#fde68a"; ctx.textAlign = "center";
-      ctx.fillText(mod.solved ? "CIRCUIT SAFE" : mod.ruleText, x + w * 0.5, y + 45.5);
+      ctx.fillStyle = mod.solved ? "rgba(34,197,94,0.18)" : "rgba(245,158,11,0.22)";
+      ctx.strokeStyle = mod.solved ? "rgba(74,222,128,0.68)" : "rgba(251,191,36,0.82)";
+      ctx.lineWidth = 1.4; ctx.beginPath(); ctx.roundRect(x + 9, y + 37, w - 18, 27, 4); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = mod.solved ? "#86efac" : "#fef08a"; ctx.textAlign = "center";
+      drawFitText(ctx, mod.solved ? "CIRCUIT SAFE" : mod.ruleText, x + w * 0.5, y + 55.5, w - 28, 15, 11, 900);
 
       mod.wires.forEach((wire) => {
         const g = getWireGeometry(mod, wire.idx), wy = g.y1;
@@ -2425,7 +2475,7 @@
           if (side === 0 && wire.marked && !wire.cut) {
             const pulse = 0.5 + 0.5 * Math.sin(t * 10);
             ctx.fillStyle = "#fbbf24"; ctx.shadowColor = "#fbbf24"; ctx.shadowBlur = 8 * pulse + 4;
-            ctx.beginPath(); ctx.arc(tx - 11, wy, 3.6, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
+            ctx.beginPath(); ctx.arc(tx - 11, wy, 4.2, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
           }
         });
         const bend = Math.sin(wire.idx * 1.7 + 0.6) * 4.5;
@@ -2445,10 +2495,10 @@
           ctx.beginPath(); ctx.moveTo(g.x1 + 4, wy - 1.3); ctx.quadraticCurveTo((g.x1 + g.x2) * 0.5, wy + bend - 1.3, g.x2 - 4, wy - 1.3); ctx.stroke();
 
           const mx = (g.x1 + g.x2) * 0.5;
-          ctx.fillStyle = "#0b0f13"; ctx.strokeStyle = hinted ? "#38bdf8" : (wire.marked ? "#fbbf24" : (hov ? "#fff" : "rgba(255,255,255,0.24)")); ctx.lineWidth = hinted ? 1.8 : 1;
-          ctx.beginPath(); ctx.roundRect(mx - 19, wy - 7.5, 38, 15, 3); ctx.fill(); ctx.stroke();
-          ctx.font = "800 9.5px ui-monospace, Menlo, monospace"; ctx.fillStyle = "#f8fafc"; ctx.textAlign = "center";
-          ctx.fillText(`${wire.volts}V`, mx, wy + 3.2);
+          ctx.fillStyle = "#0b0f13"; ctx.strokeStyle = hinted ? "#38bdf8" : (wire.marked ? "#fbbf24" : (hov ? "#fff" : "rgba(255,255,255,0.34)")); ctx.lineWidth = hinted ? 2 : 1.2;
+          ctx.beginPath(); ctx.roundRect(mx - 23, wy - 9, 46, 18, 4); ctx.fill(); ctx.stroke();
+          ctx.font = "900 11.5px ui-monospace, Menlo, monospace"; ctx.fillStyle = "#ffffff"; ctx.textAlign = "center";
+          ctx.fillText(`${wire.volts}V`, mx, wy + 4);
         } else {
           const mid = (g.x1 + g.x2) * 0.5, gap = 22 + wire.recoil * 10;
           ctx.strokeStyle = wire.color.hex; ctx.lineWidth = 5.2; ctx.lineCap = "round";
@@ -2472,8 +2522,8 @@
       ctx.strokeStyle = mod.solved ? "#4ade80" : "#fbbf24";
       ctx.shadowColor = ctx.strokeStyle; ctx.shadowBlur = 8; ctx.lineWidth = Math.max(4, size * 0.14); ctx.lineCap = "round";
       ctx.beginPath(); ctx.moveTo(gx - 8, inY); ctx.lineTo(gx + 3, inY); ctx.stroke(); ctx.shadowBlur = 0;
-      ctx.fillStyle = "#fbbf24"; ctx.font = "900 9.5px ui-monospace, Menlo, monospace"; ctx.textAlign = "right";
-      ctx.fillText("IN", gx - 11, inY + 3.5);
+      ctx.fillStyle = "#fef08a"; ctx.font = "900 12px ui-monospace, Menlo, monospace"; ctx.textAlign = "right";
+      ctx.fillText("IN", gx - 11, inY + 4.5);
 
       const outY = gy + (mod.outRow + 0.5) * size;
       const outCol = mod.solved || (mod.outLit && !mod.shortHit) ? "#4ade80" : "#475569";
@@ -2481,8 +2531,8 @@
       if (mod.solved || (mod.outLit && !mod.shortHit)) { ctx.shadowColor = "#4ade80"; ctx.shadowBlur = 8; }
       ctx.lineWidth = Math.max(4, size * 0.14);
       ctx.beginPath(); ctx.moveTo(gx + gridW - 3, outY); ctx.lineTo(gx + gridW + 8, outY); ctx.stroke(); ctx.shadowBlur = 0;
-      ctx.fillStyle = mod.solved || (mod.outLit && !mod.shortHit) ? "#4ade80" : "#94a3b8"; ctx.textAlign = "left";
-      ctx.fillText("OUT", gx + gridW + 11, outY + 3.5);
+      ctx.fillStyle = mod.solved || (mod.outLit && !mod.shortHit) ? "#4ade80" : "#cbd5e1"; ctx.textAlign = "left";
+      ctx.fillText("OUT", gx + gridW + 11, outY + 4.5);
 
       for (let r = 0; r < 3; r++) {
         for (let c = 0; c < 3; c++) {
@@ -2501,8 +2551,8 @@
             const cx = tx + size * 0.5, cy = ty + size * 0.5;
             ctx.fillStyle = "#161d24"; ctx.strokeStyle = "#2b3642"; ctx.lineWidth = 1;
             ctx.beginPath(); ctx.roundRect(cx - size * 0.24, cy - size * 0.24, size * 0.48, size * 0.48, 2); ctx.fill(); ctx.stroke();
-            ctx.fillStyle = "#475569"; ctx.font = "800 7.5px ui-monospace, Menlo, monospace"; ctx.textAlign = "center";
-            ctx.fillText("IC", cx, cy + 2.8);
+            ctx.fillStyle = "#475569"; ctx.font = "800 8.5px ui-monospace, Menlo, monospace"; ctx.textAlign = "center";
+            ctx.fillText("IC", cx, cy + 3);
             continue;
           }
 
@@ -2529,8 +2579,8 @@
           ctx.restore();
 
           if (isShort) {
-            ctx.fillStyle = "#ef4444"; ctx.font = "900 8.5px ui-monospace, Menlo, monospace"; ctx.textAlign = "center";
-            ctx.fillText("X", cx, cy + 3);
+            ctx.fillStyle = "#ff6b6b"; ctx.font = "900 11.5px ui-monospace, Menlo, monospace"; ctx.textAlign = "center";
+            ctx.fillText("X", cx, cy + 4);
           } else {
             ctx.fillStyle = col; ctx.beginPath(); ctx.arc(cx, cy, Math.max(3, size * 0.09), 0, Math.PI * 2); ctx.fill();
           }
@@ -2544,18 +2594,21 @@
       const { lcdX, lcdY, lcdW, lcdH, keys } = getKeypadLayout(mod);
       const hintDigit = isHintMod(mod) ? G.activeHint.data : -1;
       ctx.save();
-      ctx.fillStyle = "#07130d"; ctx.strokeStyle = mod.solved ? "#22c55e" : "#334155"; ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.roundRect(lcdX, lcdY, lcdW, lcdH, 3); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#07130d"; ctx.strokeStyle = mod.solved ? "#22c55e" : "#475569"; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.roundRect(lcdX, lcdY, lcdW, lcdH, 4); ctx.fill(); ctx.stroke();
 
       const n = mod.displays.length, stepW = lcdW / n, isExpr = mod.displays[0].length > 1;
       mod.displays.forEach((txt, idx) => {
         const enterIdx = mod.reverse ? (n - 1 - idx) : idx;
         const entered = enterIdx < mod.entered.length;
         const isNext = enterIdx === mod.entered.length && !mod.solved;
-        ctx.font = `900 ${isExpr ? (lcdW < 150 ? 9.5 : 11.5) : 13.5}px ui-monospace, Menlo, monospace`;
-        ctx.fillStyle = entered ? "#4ade80" : (isNext ? "#fde68a" : "rgba(148, 163, 184, 0.58)");
+        ctx.fillStyle = entered ? "#4ade80" : (isNext ? "#fef08a" : "rgba(203, 213, 225, 0.72)");
         ctx.textAlign = "center";
-        ctx.fillText(entered ? String(mod.entered[enterIdx]) : txt, lcdX + stepW * (idx + 0.5), lcdY + lcdH * 0.7);
+        drawFitText(
+          ctx, entered ? String(mod.entered[enterIdx]) : txt,
+          lcdX + stepW * (idx + 0.5), lcdY + lcdH * 0.72,
+          stepW - 6, isExpr ? 14 : 17, 10.5, 900
+        );
       });
 
       keys.forEach((k) => {
@@ -2566,9 +2619,9 @@
         ctx.strokeStyle = hinted ? "#38bdf8" : (flashing || hov ? "#fbbf24" : "#3b4754");
         ctx.lineWidth = hinted ? 2.2 : 1.2;
         ctx.beginPath(); ctx.roundRect(k.x, k.y, k.w, k.h, 4); ctx.fill(); ctx.stroke();
-        ctx.font = `900 ${Math.round(Math.min(15, k.h * 0.56))}px ui-monospace, Menlo, monospace`;
-        ctx.fillStyle = mod.solved ? "#4ade80" : (hinted ? "#7dd3fc" : "#f1f5f9"); ctx.textAlign = "center";
-        ctx.fillText(String(k.digit), k.x + k.w * 0.5, k.y + k.h * 0.67);
+        ctx.font = `900 ${Math.round(Math.min(16, k.h * 0.58))}px ui-monospace, Menlo, monospace`;
+        ctx.fillStyle = mod.solved ? "#4ade80" : (hinted ? "#7dd3fc" : "#f8fafc"); ctx.textAlign = "center";
+        ctx.fillText(String(k.digit), k.x + k.w * 0.5, k.y + k.h * 0.68);
       });
       ctx.restore();
     }
@@ -2580,12 +2633,11 @@
       const hintVal = isHintMod(mod) ? G.activeHint.data : -1;
       ctx.save();
 
-      ctx.fillStyle = mod.solved ? "rgba(34,197,94,0.14)" : "rgba(245,158,11,0.14)";
-      ctx.strokeStyle = mod.solved ? "rgba(34,197,94,0.5)" : "rgba(245,158,11,0.45)";
-      ctx.lineWidth = 1; ctx.beginPath(); ctx.roundRect(x + 10, bannerY, w - 20, bannerH, 3); ctx.fill(); ctx.stroke();
-      ctx.font = `900 ${w < 210 ? 9.5 : 11}px ui-monospace, Menlo, monospace`;
-      ctx.fillStyle = mod.solved ? "#86efac" : "#fde68a"; ctx.textAlign = "center";
-      ctx.fillText(mod.solved ? `LOCKED (${mod.target})` : mod.prompt, x + w * 0.5, bannerY + 14.5);
+      ctx.fillStyle = mod.solved ? "rgba(34,197,94,0.18)" : "rgba(245,158,11,0.22)";
+      ctx.strokeStyle = mod.solved ? "rgba(74,222,128,0.68)" : "rgba(251,191,36,0.82)";
+      ctx.lineWidth = 1.4; ctx.beginPath(); ctx.roundRect(x + 9, bannerY, w - 18, bannerH, 4); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = mod.solved ? "#86efac" : "#fef08a"; ctx.textAlign = "center";
+      drawFitText(ctx, mod.solved ? `LOCKED (${mod.target})` : mod.prompt, x + w * 0.5, bannerY + 18.5, w - 28, 15, 11, 900);
 
       switches.forEach((sr, i) => {
         const isUp = mod.states[i];
@@ -2607,17 +2659,17 @@
         ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx, tipY); ctx.stroke();
         ctx.fillStyle = isUp ? "#fde68a" : "#94a3b8"; ctx.beginPath(); ctx.arc(cx, tipY, 4.4, 0, Math.PI * 2); ctx.fill();
 
-        ctx.font = "900 10px ui-monospace, Menlo, monospace";
-        ctx.fillStyle = isUp ? "#fde68a" : "#788491"; ctx.textAlign = "center";
-        ctx.fillText(String(sr.bit), cx, sr.y + sr.h + 12);
+        ctx.font = "900 12.5px ui-monospace, Menlo, monospace";
+        ctx.fillStyle = isUp ? "#fef08a" : "#94a3b8"; ctx.textAlign = "center";
+        ctx.fillText(String(sr.bit), cx, sr.y + sr.h + 14);
       });
 
       const hovCommit = G.hover.mod === mod && G.hover.kind === "commit";
       ctx.fillStyle = mod.solved ? "#15803d" : (hovCommit ? "#d97706" : "#b45309");
       ctx.strokeStyle = mod.solved ? "#86efac" : "#fde68a"; ctx.lineWidth = hovCommit ? 2 : 1.3;
       ctx.beginPath(); ctx.roundRect(btnRect.x, btnRect.y, btnRect.w, btnRect.h, 4); ctx.fill(); ctx.stroke();
-      ctx.font = "900 11px ui-monospace, Menlo, monospace"; ctx.fillStyle = "#fff8eb"; ctx.textAlign = "center";
-      ctx.fillText(mod.solved ? "VERIFIED ✓" : "SET VALUE", btnRect.x + btnRect.w * 0.5, btnRect.y + btnRect.h * 0.65);
+      ctx.font = "900 12.5px ui-monospace, Menlo, monospace"; ctx.fillStyle = "#fff8eb"; ctx.textAlign = "center";
+      ctx.fillText(mod.solved ? "VERIFIED ✓" : "SET VALUE", btnRect.x + btnRect.w * 0.5, btnRect.y + btnRect.h * 0.67);
       ctx.restore();
     }
 
@@ -2657,11 +2709,15 @@
       }
       ctx.stroke(); ctx.shadowBlur = 0;
 
-      // Live SYNC % telemetry inside CRT corner
-      ctx.font = "900 9px ui-monospace, Menlo, monospace";
-      ctx.fillStyle = mod.solved || aligned ? "#4ade80" : "rgba(186, 230, 253, 0.8)";
+      // Live SYNC % telemetry badge inside CRT corner
+      const syncTxt = mod.solved ? "LOCKED 100%" : `SYNC ${syncPct}%`;
+      ctx.font = "900 11.5px ui-monospace, Menlo, monospace";
+      const sw = ctx.measureText(syncTxt).width + 10;
+      ctx.fillStyle = "rgba(4, 18, 12, 0.86)";
+      ctx.beginPath(); ctx.roundRect(crtX + crtW - sw - 4, crtY + 3, sw, 16, 3); ctx.fill();
+      ctx.fillStyle = mod.solved || aligned ? "#4ade80" : "#e0f2fe";
       ctx.textAlign = "right";
-      ctx.fillText(mod.solved ? "LOCKED 100%" : `SYNC ${syncPct}%`, crtX + crtW - 6, crtY + 12);
+      ctx.fillText(syncTxt, crtX + crtW - 9, crtY + 14.5);
       ctx.restore();
 
       dials.forEach((d, idx) => {
@@ -2686,8 +2742,8 @@
         ctx.lineTo(d.cx + Math.cos(ang) * (rad * 0.82), d.cy + Math.sin(ang) * (rad * 0.82));
         ctx.stroke();
 
-        ctx.font = "800 9.5px ui-monospace, Menlo, monospace";
-        ctx.fillStyle = okThis ? "#4ade80" : "#94a3b8"; ctx.textAlign = "center";
+        ctx.font = "900 11.5px ui-monospace, Menlo, monospace";
+        ctx.fillStyle = okThis ? "#4ade80" : "#cbd5e1"; ctx.textAlign = "center";
         ctx.fillText(d.label, d.cx, labelY);
       });
       ctx.restore();
@@ -2698,6 +2754,7 @@
       const { leftJacks, rightJacks, rad } = getPatchbayLayout(mod);
       const cableColors = ["#f59e0b", "#38bdf8", "#4ade80", "#f472b6"];
       const hintPair = isHintMod(mod) ? G.activeHint.data : null;
+      const lblPx = mod.rect.w < 200 ? 14.5 : 16.5;
       ctx.save();
 
       // Hint dashed guide line
@@ -2722,16 +2779,16 @@
         ctx.lineWidth = selL || hovL ? 2.6 : 2;
         ctx.beginPath(); ctx.arc(lj.x, lj.y, rad, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         ctx.fillStyle = "#06080a"; ctx.beginPath(); ctx.arc(lj.x, lj.y, rad * 0.48, 0, Math.PI * 2); ctx.fill();
-        ctx.font = "900 13.5px ui-monospace, Menlo, monospace"; ctx.fillStyle = mod.leftLabels[i].col; ctx.textAlign = "right";
-        ctx.fillText(mod.leftLabels[i].txt, lj.x - rad - 7, lj.y + 4.5);
+        ctx.font = `900 ${lblPx}px ui-monospace, Menlo, monospace`; ctx.fillStyle = mod.leftLabels[i].col; ctx.textAlign = "right";
+        ctx.fillText(mod.leftLabels[i].txt, lj.x - rad - 7, lj.y + 5.5);
 
         ctx.fillStyle = selR ? "#3b2f10" : (hovR ? "#2a3646" : "#1f2937");
         ctx.strokeStyle = isPluggedR ? "#4ade80" : (selR ? "#fde047" : (hovR ? "#fbbf24" : "#64748b"));
         ctx.lineWidth = selR || hovR ? 2.6 : 2;
         ctx.beginPath(); ctx.arc(rj.x, rj.y, rad, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         ctx.fillStyle = "#06080a"; ctx.beginPath(); ctx.arc(rj.x, rj.y, rad * 0.48, 0, Math.PI * 2); ctx.fill();
-        ctx.font = "900 13.5px ui-monospace, Menlo, monospace"; ctx.fillStyle = mod.rightLabels[i].col; ctx.textAlign = "left";
-        ctx.fillText(mod.rightLabels[i].txt, rj.x + rad + 7, rj.y + 4.5);
+        ctx.font = `900 ${lblPx}px ui-monospace, Menlo, monospace`; ctx.fillStyle = mod.rightLabels[i].col; ctx.textAlign = "left";
+        ctx.fillText(mod.rightLabels[i].txt, rj.x + rad + 7, rj.y + 5.5);
       }
 
       const drawCable = (x1, y1, x2, y2, col) => {
@@ -2773,12 +2830,18 @@
       const hintSol = isHintMod(mod) ? G.activeHint.data : null;
       ctx.save();
 
-      ctx.font = "900 10px ui-monospace, Menlo, monospace"; ctx.textAlign = "center";
-      ctx.fillStyle = mod.solved || valid ? "#4ade80" : "#94a3b8";
-      ctx.fillText(`LOAD: ${sum} / ${mod.targetSum}A`, x + w * 0.5, y + 39);
+      ctx.fillStyle = mod.solved || valid ? "rgba(34,197,94,0.18)" : "rgba(245,158,11,0.22)";
+      ctx.strokeStyle = mod.solved || valid ? "rgba(74,222,128,0.68)" : "rgba(251,191,36,0.82)";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.roundRect(x + 9, y + 37, w - 18, 24, 4); ctx.fill(); ctx.stroke();
+
+      const ruleShort = mod.ruleType === "desc" ? "A>B>C" : "ALL DIFF";
+      ctx.textAlign = "center";
+      ctx.fillStyle = mod.solved || valid ? "#86efac" : "#fef08a";
+      drawFitText(ctx, `LOAD ${sum}/${mod.targetSum}A • ${ruleShort}`, x + w * 0.5, y + 53.5, w - 26, 13.5, 10, 900);
 
       if (mod.lockProg > 0.02 && !mod.solved) {
-        ctx.fillStyle = "#22c55e"; ctx.fillRect(x + 14, y + 41, (w - 28) * mod.lockProg, 2.5);
+        ctx.fillStyle = "#22c55e"; ctx.fillRect(x + 12, y + 62, (w - 24) * mod.lockProg, 3);
       }
 
       rails.forEach((r, idx) => {
@@ -2792,8 +2855,8 @@
           ctx.strokeStyle = "rgba(148,163,184,0.32)"; ctx.lineWidth = 1;
           ctx.beginPath(); ctx.moveTo(r.tx + 3, sy); ctx.lineTo(r.tx + r.trackW - 3, sy); ctx.stroke();
           if (idx === 0) {
-            ctx.font = "800 8.5px ui-monospace, Menlo, monospace"; ctx.fillStyle = "rgba(148,163,184,0.68)"; ctx.textAlign = "right";
-            ctx.fillText(String(s), r.tx - 6, sy + 3);
+            ctx.font = "900 10px ui-monospace, Menlo, monospace"; ctx.fillStyle = "#cbd5e1"; ctx.textAlign = "right";
+            ctx.fillText(String(s), r.tx - 6, sy + 3.5);
           }
         }
 
@@ -2812,8 +2875,8 @@
         ctx.strokeStyle = "#0e1216"; ctx.lineWidth = 1.8;
         ctx.beginPath(); ctx.roundRect(r.cx - gw * 0.5, r.handleY - gh * 0.5, gw, gh, 3); ctx.fill(); ctx.stroke();
 
-        ctx.font = "900 10px ui-monospace, Menlo, monospace"; ctx.fillStyle = "#e2e8f0"; ctx.textAlign = "center";
-        ctx.fillText(`${r.label}:${val}`, r.cx, r.bot + 14);
+        ctx.font = "900 12px ui-monospace, Menlo, monospace"; ctx.fillStyle = "#f8fafc"; ctx.textAlign = "center";
+        ctx.fillText(`${r.label}:${val}`, r.cx, r.bot + 16);
       });
       ctx.restore();
     }
@@ -2823,17 +2886,17 @@
       const { lcdX, lcdY, lcdW, lcdH, btns } = getMemoryLayout(mod);
       const hintPos = isHintMod(mod) ? G.activeHint.data : -1;
       ctx.save();
-      ctx.fillStyle = "#07130d"; ctx.strokeStyle = mod.solved ? "#22c55e" : "#fbbf24"; ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.roundRect(lcdX, lcdY, lcdW, lcdH, 3); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = mod.solved ? "#071f13" : "#0b1710";
+      ctx.strokeStyle = mod.solved ? "#4ade80" : "#fbbf24"; ctx.lineWidth = 1.7;
+      ctx.beginPath(); ctx.roundRect(lcdX, lcdY, lcdW, lcdH, 4); ctx.fill(); ctx.stroke();
 
-      ctx.font = `900 ${lcdW < 180 ? 9.5 : 11.5}px ui-monospace, Menlo, monospace`;
-      ctx.fillStyle = mod.solved ? "#86efac" : "#fde68a"; ctx.textAlign = "center";
-      ctx.fillText(mod.solved ? "SEQUENCE VERIFIED" : mod.prompt, lcdX + lcdW * 0.5, lcdY + 17);
+      ctx.fillStyle = mod.solved ? "#86efac" : "#fef08a"; ctx.textAlign = "center";
+      drawFitText(ctx, mod.solved ? "SEQUENCE VERIFIED" : mod.prompt, lcdX + lcdW * 0.5, lcdY + 23, lcdW - 14, 15.5, 11, 900);
 
       for (let i = 0; i < 3; i++) {
-        const px = lcdX + lcdW * 0.5 + (i - 1) * 14, py = lcdY + lcdH + 7;
+        const px = lcdX + lcdW * 0.5 + (i - 1) * 16, py = lcdY + lcdH + 8;
         ctx.fillStyle = i < mod.stage || mod.solved ? "#22c55e" : "#1e293b";
-        ctx.beginPath(); ctx.arc(px, py, 3.2, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(px, py, 3.6, 0, Math.PI * 2); ctx.fill();
       }
 
       btns.forEach((b) => {
@@ -2843,11 +2906,11 @@
         ctx.strokeStyle = hinted ? "#38bdf8" : (mod.solved ? "#22c55e" : (hov ? "#fbbf24" : "#475569"));
         ctx.lineWidth = hinted ? 2.4 : 1.4;
         ctx.beginPath(); ctx.roundRect(b.x, b.y, b.w, b.h, 5); ctx.fill(); ctx.stroke();
-        ctx.font = `900 ${Math.min(20, b.w * 0.55)}px ui-monospace, Menlo, monospace`;
+        ctx.font = `900 ${Math.min(22, b.w * 0.58)}px ui-monospace, Menlo, monospace`;
         ctx.fillStyle = mod.solved ? "#4ade80" : (hinted ? "#7dd3fc" : "#f8fafc"); ctx.textAlign = "center";
         ctx.fillText(String(b.label), b.x + b.w * 0.5, b.y + b.h * 0.62);
-        ctx.font = "800 8.5px ui-monospace, Menlo, monospace"; ctx.fillStyle = "#64748b";
-        ctx.fillText(`P${b.pos + 1}`, b.x + b.w * 0.5, b.y + b.h + 11);
+        ctx.font = "900 11px ui-monospace, Menlo, monospace"; ctx.fillStyle = "#94a3b8";
+        ctx.fillText(`P${b.pos + 1}`, b.x + b.w * 0.5, b.y + b.h + 14);
       });
       ctx.restore();
     }
@@ -2878,8 +2941,8 @@
       ctx.fillStyle = "#f59e0b"; ctx.beginPath(); ctx.arc(gcx, gcy, 5, 0, Math.PI * 2); ctx.fill();
 
       if (mod.stagesTotal > 1) {
-        ctx.font = "800 9px ui-monospace, Menlo, monospace"; ctx.fillStyle = "#94a3b8"; ctx.textAlign = "center";
-        ctx.fillText(mod.solved ? "2/2" : `${mod.stage + 1}/${mod.stagesTotal}`, gcx, gcy + 16);
+        ctx.font = "900 11px ui-monospace, Menlo, monospace"; ctx.fillStyle = "#cbd5e1"; ctx.textAlign = "center";
+        ctx.fillText(mod.solved ? "2/2" : `${mod.stage + 1}/${mod.stagesTotal}`, gcx, gcy + 18);
       }
 
       const drawBtn = (br, label, col1, col2, pressed, hov, hinted) => {
@@ -2887,12 +2950,11 @@
         const bg = ctx.createLinearGradient(br.x, br.y, br.x, br.y + br.h);
         bg.addColorStop(0, mod.solved ? "#15803d" : col1);
         bg.addColorStop(1, mod.solved ? "#14532d" : col2);
-        ctx.fillStyle = bg; ctx.strokeStyle = hinted ? "#38bdf8" : (hov ? "#ffffff" : "rgba(255,255,255,0.32)");
-        ctx.lineWidth = hinted || hov ? 2.2 : 1.2;
+        ctx.fillStyle = bg; ctx.strokeStyle = hinted ? "#38bdf8" : (hov ? "#ffffff" : "rgba(255,255,255,0.38)");
+        ctx.lineWidth = hinted || hov ? 2.2 : 1.3;
         ctx.beginPath(); ctx.roundRect(br.x, br.y + dy, br.w, br.h, 4); ctx.fill(); ctx.stroke();
-        ctx.font = `900 ${br.w < 82 ? 9.5 : 11}px ui-monospace, Menlo, monospace`;
         ctx.fillStyle = "#ffffff"; ctx.textAlign = "center";
-        ctx.fillText(label, br.x + br.w * 0.5, br.y + dy + br.h * 0.63);
+        drawFitText(ctx, label, br.x + br.w * 0.5, br.y + dy + br.h * 0.65, br.w - 10, 12.5, 9.5, 900);
       };
       drawBtn(bleedBtn, "BLEED -", "#dc2626", "#7f1d1d", mod.action === -1, G.hover.mod === mod && G.hover.idx === -1, hintDir === -1);
       drawBtn(pumpBtn,  "PUMP +",  "#d97706", "#78350f", mod.action === 1,  G.hover.mod === mod && G.hover.idx === 1,  hintDir === 1);
@@ -2934,12 +2996,15 @@
         ctx.beginPath(); ctx.moveTo(px, lampY - barH * 0.5); ctx.lineTo(px, lampY + barH * 0.5); ctx.stroke();
       }
 
-      ctx.fillStyle = "rgba(255,255,255,0.035)"; ctx.strokeStyle = "rgba(148,163,184,0.2)"; ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.roundRect(x + 10, legendY - 10, w - 20, 20, 3); ctx.fill(); ctx.stroke();
-      const colW = (w - 20) / 4;
+      ctx.fillStyle = "rgba(255,255,255,0.06)"; ctx.strokeStyle = "rgba(251,191,36,0.38)"; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.roundRect(x + 9, legendY - 13, w - 18, 26, 4); ctx.fill(); ctx.stroke();
+      const colW = (w - 18) / 4;
       mod.legend.forEach((item, i) => {
-        ctx.font = `800 ${w < 210 ? 8.5 : 10}px ui-monospace, Menlo, monospace`; ctx.fillStyle = "#cbd5e1"; ctx.textAlign = "center";
-        ctx.fillText(`${item.ch}:${item.code.replace(/\./g, "•").replace(/-/g, "—")}`, x + 10 + colW * (i + 0.5), legendY + 3.5);
+        ctx.fillStyle = "#f8fafc"; ctx.textAlign = "center";
+        drawFitText(
+          ctx, `${item.ch}:${item.code.replace(/\./g, "•").replace(/-/g, "—")}`,
+          x + 9 + colW * (i + 0.5), legendY + 4.5, colW - 4, 13, 9.5, 900
+        );
       });
 
       opts.forEach((o, i) => {
@@ -2950,9 +3015,9 @@
         ctx.strokeStyle = hinted ? "#38bdf8" : (isWin ? "#4ade80" : (hov ? "#fbbf24" : "#3f4c59"));
         ctx.lineWidth = hinted ? 2.4 : 1.3;
         ctx.beginPath(); ctx.roundRect(o.x, o.y, o.w, o.h, 4); ctx.fill(); ctx.stroke();
-        ctx.font = `900 ${Math.min(15, o.h * 0.52)}px ui-monospace, Menlo, monospace`;
-        ctx.fillStyle = isWin ? "#ffffff" : (hinted ? "#7dd3fc" : "#fde68a"); ctx.textAlign = "center";
-        ctx.fillText(o.code, o.x + o.w * 0.5, o.y + o.h * 0.65);
+        ctx.font = `900 ${Math.min(17, o.h * 0.54)}px ui-monospace, Menlo, monospace`;
+        ctx.fillStyle = isWin ? "#ffffff" : (hinted ? "#7dd3fc" : "#fef08a"); ctx.textAlign = "center";
+        ctx.fillText(o.code, o.x + o.w * 0.5, o.y + o.h * 0.66);
       });
       ctx.restore();
     }
@@ -2978,11 +3043,12 @@
       draw7SegClock(ctx, `${mm}:${ss}.${cs}`, clkX + clkW * 0.5, clkY + clkH * 0.5, clkW, clkH, G.timeLeft < 10 ? "#ff3838" : skin.led);
 
       const vr = G.ventBtnRect, midX = (clkX + clkW + vr.x) * 0.5;
-      ctx.font = `800 ${isNarrow ? 9.5 : 11}px ui-monospace, Menlo, monospace`;
+      const midW = Math.max(60, (vr.x - (clkX + clkW)) - 12);
       ctx.fillStyle = skin.trim; ctx.textAlign = "center";
-      ctx.fillText(
+      drawFitText(
+        ctx,
         isNarrow ? `L0${G.levelNum} | ${G.score} | x${G.combo.toFixed(1)}` : `LEVEL 0${G.levelNum}  |  ${G.score}  |  x${G.combo.toFixed(1)}`,
-        midX, y + 21
+        midX, y + 22, midW, isNarrow ? 11 : 12.5, 9, 900
       );
 
       const bulbGap = isNarrow ? 17 : 23, bulbR = isNarrow ? 5.2 : 6.8;
@@ -3008,20 +3074,18 @@
         const pct = Math.max(0, 1 - G.overheatTimer / G.overheatMax);
         ctx.fillStyle = "rgba(255, 255, 255, 0.28)"; ctx.fillRect(vr.x + 2, vr.y + vr.h - 6, (vr.w - 4) * pct, 4);
       }
-      ctx.font = `900 ${isNarrow ? 9.5 : 11.5}px ui-monospace, Menlo, monospace`;
-      ctx.fillStyle = G.overheatActive ? "#ffffff" : "#64748b"; ctx.textAlign = "center";
-      ctx.fillText(G.overheatActive ? "VENT NOW!" : "TEMP OK", vr.x + vr.w * 0.5, vr.y + vr.h * 0.58);
+      ctx.fillStyle = G.overheatActive ? "#ffffff" : "#94a3b8"; ctx.textAlign = "center";
+      drawFitText(ctx, G.overheatActive ? "VENT NOW!" : "TEMP OK", vr.x + vr.w * 0.5, vr.y + vr.h * 0.58, vr.w - 10, isNarrow ? 10.5 : 12.5, 9, 900);
 
       const sy = y + headerH;
-      ctx.fillStyle = "#0b0f13"; ctx.fillRect(x + 2, sy, w - 4, specH);
-      ctx.fillStyle = skin.trim + "55";
-      ctx.fillRect(x + 2, sy, w - 4, 1); ctx.fillRect(x + 2, sy + specH - 1, w - 4, 1);
-      ctx.font = `800 ${isNarrow ? 9.2 : 10.5}px ui-monospace, Menlo, monospace`;
-      ctx.fillStyle = "#e2c385"; ctx.textAlign = "center";
-      ctx.fillText(
-        `SN: ${G.spec.sn} (${G.spec.snEven ? "EVEN" : "ODD"})   |   BAT: ${G.spec.bat}   |   IND: ${G.spec.ind}   |   ⚡ +${G.voltsEarned}`,
-        x + w * 0.5, sy + 14.5
-      );
+      ctx.fillStyle = "#080c10"; ctx.fillRect(x + 2, sy, w - 4, specH);
+      ctx.fillStyle = skin.trim + "88";
+      ctx.fillRect(x + 2, sy, w - 4, 1.2); ctx.fillRect(x + 2, sy + specH - 1.2, w - 4, 1.2);
+      ctx.fillStyle = "#fef08a"; ctx.textAlign = "center";
+      const specText = isNarrow
+        ? `SN: ${G.spec.sn} (${G.spec.snEven ? "EVEN" : "ODD"}) | BAT: ${G.spec.bat} | IND: ${G.spec.ind} | ⚡+${G.voltsEarned}`
+        : `SN: ${G.spec.sn} (${G.spec.snEven ? "EVEN" : "ODD"})   |   BAT: ${G.spec.bat}   |   IND: ${G.spec.ind}   |   ⚡ +${G.voltsEarned}`;
+      drawFitText(ctx, specText, x + w * 0.5, sy + 18.5, w - 18, 13.5, 10, 900);
       ctx.restore();
     }
 
