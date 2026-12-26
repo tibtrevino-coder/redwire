@@ -375,7 +375,7 @@
     #stampSub { font-family: var(--font-mono); font-size: 13px; font-weight: 900; letter-spacing: 0.12em; color: var(--amber-hi); margin-top: 4px; }
 
     #hintToast {
-      position: fixed; bottom: max(12px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%) translateY(20px);
+      position: fixed; bottom: max(92px, calc(env(safe-area-inset-bottom) + 84px)); left: 50%; transform: translateX(-50%) translateY(20px);
       z-index: 80; pointer-events: none; opacity: 0; transition: opacity 0.18s, transform 0.18s;
       max-width: min(94vw, 560px); padding: 11px 16px; border-radius: 6px;
       background: #091d29; border: 2px solid #38bdf8;
@@ -1088,11 +1088,19 @@
       overheatMax: 6.5,
       nextOverheatIn: 20,
 
-      chassis: { x: 40, y: 40, w: 860, h: 600, headerH: 76, specH: 22 },
+      chassis: { x: 40, y: 40, w: 620, h: 720, headerH: 78, specH: 34, deckH: 74 },
+      bayRect: { x: 54, y: 160, w: 592, h: 480 },
       ventBtnRect: { x: 0, y: 0, w: 0, h: 0 },
+      tabRects: [],
+      prevBtnRect: null,
+      nextBtnRect: null,
       modules: [],
+      activeTab: 0,
+      tabSlide: 0,
+      tabSlideDir: 1,
+      autoSwitchTimer: 0,
 
-      pointer: { down: false, x: 0, y: 0, px: 0, py: 0, activeMod: null, dragType: null, dragIdx: -1, trail: [] },
+      pointer: { down: false, x: 0, y: 0, px: 0, py: 0, startX: 0, startY: 0, activeMod: null, dragType: null, dragIdx: -1, trail: [] },
       hover: { mod: null, kind: "", idx: -1 },
       activeHint: null, // { mod, type, data, timer }
 
@@ -1475,40 +1483,65 @@
       };
     }
 
+    function getActiveMod() {
+      if (!G.modules.length) return null;
+      const idx = Math.max(0, Math.min(G.modules.length - 1, G.activeTab));
+      return G.modules[idx] || G.modules[0];
+    }
+
+    function selectModuleTab(idx, silent = false) {
+      if (!G.modules.length) return;
+      const next = ((idx % G.modules.length) + G.modules.length) % G.modules.length;
+      if (next === G.activeTab) return;
+      const prevMod = getActiveMod();
+      if (prevMod && prevMod.type === "valve") { prevMod.action = 0; SFX.setSteam(false); }
+      G.tabSlideDir = next > G.activeTab ? 1 : -1;
+      G.activeTab = next;
+      G.tabSlide = 1.0;
+      G.autoSwitchTimer = 0;
+      if (!silent) SFX.switchSnap(true);
+    }
+
     function layoutChassis() {
       const padX = Math.max(8, Math.min(28, W * 0.03));
-      const padTop = Math.max(44, Math.min(52, H * 0.068));
-      const padBot = Math.max(8, Math.min(18, H * 0.022));
-      const cw = Math.min(940, W - padX * 2);
-      const ch = Math.min(W < 560 ? 760 : 700, H - padTop - padBot);
+      const padTop = Math.max(46, Math.min(54, H * 0.068));
+      const padBot = Math.max(8, Math.min(18, H * 0.02));
+      const cw = Math.min(620, W - padX * 2);
+      const ch = Math.min(790, H - padTop - padBot);
       const cx = (W - cw) / 2;
       const cy = padTop + (H - padTop - padBot - ch) / 2;
-      const headerH = Math.max(60, Math.min(76, ch * 0.132));
-      const specH = 28;
-      G.chassis = { x: cx, y: cy, w: cw, h: ch, headerH, specH };
+      const headerH = Math.max(66, Math.min(80, ch * 0.118));
+      const specH = 34;
+      const deckH = Math.max(66, Math.min(78, ch * 0.112));
+      G.chassis = { x: cx, y: cy, w: cw, h: ch, headerH, specH, deckH };
 
-      const vw = cw < 460 ? Math.min(94, cw * 0.25) : Math.min(148, cw * 0.23);
-      const vh = headerH - 16;
-      const sidePad = cw < 460 ? 10 : 16;
-      G.ventBtnRect = { x: cx + cw - vw - sidePad, y: cy + 8, w: vw, h: vh };
+      const vw = cw < 460 ? Math.min(98, cw * 0.26) : Math.min(148, cw * 0.25);
+      const vh = headerH - 18;
+      const sidePad = cw < 460 ? 14 : 18;
+      G.ventBtnRect = { x: cx + cw - vw - sidePad, y: cy + 9, w: vw, h: vh };
 
-      const bodyX = cx + 12, bodyY = cy + headerH + specH + 8;
-      const bodyW = cw - 24, bodyH = ch - headerH - specH - 20;
-      const n = G.modules.length, gap = 10;
-      const isNarrow = W < 560;
-      let cols = n <= 2 ? (isNarrow ? 1 : 2) : 2;
-      let rows = Math.ceil(n / cols);
-      if (isNarrow && n === 3) { cols = 1; rows = 3; }
+      const bayX = cx + 14;
+      const bayY = cy + headerH + specH + 10;
+      const bayW = cw - 28;
+      const bayH = Math.max(240, ch - headerH - specH - deckH - 22);
+      G.bayRect = { x: bayX, y: bayY, w: bayW, h: bayH };
 
-      const mw = (bodyW - gap * (cols - 1)) / cols;
-      const mh = (bodyH - gap * (rows - 1)) / rows;
-
-      G.modules.forEach((m, i) => {
-        const col = i % cols, row = Math.floor(i / cols);
-        let x = bodyX + col * (mw + gap), w = mw;
-        if (n === 3 && cols === 2 && row === 1) { w = Math.min(bodyW, mw * 1.25); x = bodyX + (bodyW - w) / 2; }
-        m.rect = { x, y: bodyY + row * (mh + gap), w, h: mh };
+      // Every module owns the full recessed hardware bay when active!
+      G.modules.forEach((m) => {
+        m.rect = { x: bayX, y: bayY, w: bayW, h: bayH };
       });
+
+      // Physical bottom channel switcher deck buttons
+      const n = Math.max(1, G.modules.length);
+      const deckY = bayY + bayH + 8;
+      const deckPad = 16, tabGap = 8;
+      const tabW = (cw - deckPad * 2 - tabGap * (n - 1)) / n;
+      const tabH = deckH - 18;
+      G.tabRects = G.modules.map((m, i) => ({
+        idx: i, mod: m,
+        x: cx + deckPad + i * (tabW + tabGap),
+        y: deckY + 2, w: tabW, h: tabH
+      }));
     }
 
     function buildLevel(num) {
@@ -1516,6 +1549,9 @@
       G.levelNum = lvlCfg.num;
       rollCaseSpec();
       G.modules = [];
+      G.activeTab = 0;
+      G.tabSlide = 0;
+      G.autoSwitchTimer = 0;
       lvlCfg.modules.forEach((t) => {
         if (t === "wires") G.modules.push(createWireModule(num));
         else if (t === "gridlock") G.modules.push(createGridlockModule(num));
@@ -1595,12 +1631,15 @@
 
     function triggerHint() {
       if (G.mode !== "PLAYING" || G.hintsLeft <= 0) return;
-      const targetMod = G.modules.find((m) => !m.solved);
+      const cur = getActiveMod();
+      let targetMod = (cur && !cur.solved) ? cur : G.modules.find((m) => !m.solved);
       if (!targetMod) return;
+      const tIdx = G.modules.indexOf(targetMod);
+      if (tIdx >= 0 && tIdx !== G.activeTab) selectModuleTab(tIdx, true);
       G.hintsLeft--; G.hintsUsed++;
       updateHintButtonUI();
       SFX.hintPing();
-      spawnRing(targetMod.rect.x + targetMod.rect.w * 0.5, targetMod.rect.y + targetMod.rect.h * 0.5, "#38bdf8", 90);
+      spawnRing(targetMod.rect.x + targetMod.rect.w * 0.5, targetMod.rect.y + targetMod.rect.h * 0.5, "#38bdf8", 110);
 
       let msg = "", data = null;
       if (targetMod.type === "wires") {
@@ -1753,7 +1792,10 @@
 
       if (G.modules.every((m) => m.solved)) {
         G.chassisSweep = 1.0;
+        G.autoSwitchTimer = 0;
         finishLevel(true, "ALL MODULES DISARMED");
+      } else {
+        G.autoSwitchTimer = 0.62;
       }
     }
 
@@ -1849,14 +1891,14 @@
     }
     function pickClosestWire(mod, px, py) {
       const n = mod.wires.length;
-      const spacing = Math.max(16, (mod.rect.h - 79) / Math.max(1, n));
-      const maxDy = Math.min(20, spacing * 0.48);
+      const spacing = Math.max(24, (mod.rect.h - 134) / Math.max(1, n));
+      const maxDy = Math.min(28, spacing * 0.46);
       let best = null, bestDy = Infinity;
       for (const w of mod.wires) {
         if (w.cut) continue;
         const g = getWireGeometry(mod, w.idx);
         const dy = Math.abs(py - g.y1);
-        if (px >= g.x1 - 18 && px <= g.x2 + 18 && dy <= maxDy && dy < bestDy) {
+        if (px >= g.x1 - 24 && px <= g.x2 + 24 && dy <= maxDy && dy < bestDy) {
           bestDy = dy; best = w;
         }
       }
@@ -1869,29 +1911,29 @@
 
     function getWireGeometry(mod, idx) {
       const r = mod.rect, n = mod.wires.length;
-      const topY = r.y + 69, botY = r.y + r.h - 10;
+      const topY = r.y + 114, botY = r.y + r.h - 20;
       const y = topY + ((idx + 0.5) / n) * (botY - topY);
-      return { x1: r.x + 22, y1: y, x2: r.x + r.w - 22, y2: y };
+      return { x1: r.x + 36, y1: y, x2: r.x + r.w - 36, y2: y };
     }
 
     function getGridlockLayout(mod) {
       const { x, y, w, h } = mod.rect;
-      const padX = Math.max(30, w * 0.15);
-      const availW = w - padX * 2, availH = h - 50;
-      const size = Math.max(28, Math.min(availW / 3, availH / 3, 64));
+      const padX = Math.max(54, w * 0.16);
+      const availW = w - padX * 2, availH = h - 126;
+      const size = Math.max(48, Math.min(availW / 3, availH / 3, 108));
       const gridW = size * 3, gridH = size * 3;
-      const gx = x + (w - gridW) * 0.5, gy = y + 38 + (h - 46 - gridH) * 0.5;
+      const gx = x + (w - gridW) * 0.5, gy = y + 108 + (h - 122 - gridH) * 0.5;
       return { gx, gy, size, gridW, gridH };
     }
 
     function getKeypadLayout(mod) {
       const { x, y, w, h } = mod.rect;
-      const lcdH = Math.min(32, Math.max(24, h * 0.16)), lcdY = y + 38;
-      const gridTop = lcdY + lcdH + 6;
-      const gridH = Math.max(42, (y + h - 8) - gridTop);
-      const gridW = Math.min(w - 20, gridH * 1.56);
+      const lcdH = Math.min(54, Math.max(40, (h - 118) * 0.16)), lcdY = y + 106;
+      const gridTop = lcdY + lcdH + 14;
+      const gridH = Math.max(120, (y + h - 18) - gridTop);
+      const gridW = Math.min(w - 36, gridH * 1.18);
       const gridX = x + (w - gridW) * 0.5;
-      const gap = 6, kw = (gridW - gap * 2) / 3, kh = (gridH - gap * 2) / 3;
+      const gap = 10, kw = (gridW - gap * 2) / 3, kh = (gridH - gap * 2) / 3;
       const keys = [];
       for (let i = 0; i < 9; i++) keys.push({ digit: i + 1, x: gridX + (i % 3) * (kw + gap), y: gridTop + Math.floor(i / 3) * (kh + gap), w: kw, h: kh });
       return { lcdX: gridX, lcdY, lcdW: gridW, lcdH, keys };
@@ -1899,95 +1941,96 @@
 
     function getSwitchLayout(mod) {
       const { x, y, w, h } = mod.rect;
-      const bannerY = y + 37, bannerH = 27;
-      const btnH = Math.min(34, Math.max(26, h * 0.15));
-      const btnW = Math.min(156, w - 22);
-      const btnRect = { x: x + (w - btnW) * 0.5, y: y + h - btnH - 7, w: btnW, h: btnH };
-      const swTop = bannerY + bannerH + 6;
-      const swH = Math.max(40, Math.min(80, btnRect.y - swTop - 22));
-      const pad = 10, gap = Math.min(10, Math.max(5, w * 0.03));
+      const btnH = Math.min(54, Math.max(42, (h - 118) * 0.15));
+      const btnW = Math.min(260, w - 40);
+      const btnRect = { x: x + (w - btnW) * 0.5, y: y + h - btnH - 18, w: btnW, h: btnH };
+      const swTop = y + 116;
+      const swH = Math.max(96, Math.min(186, btnRect.y - swTop - 40));
+      const swY = swTop + Math.max(0, (btnRect.y - swTop - 38 - swH) * 0.5);
+      const pad = 18, gap = Math.min(16, Math.max(8, w * 0.03));
       const swW = (w - pad * 2 - gap * 3) / 4;
       const switches = [];
-      for (let i = 0; i < 4; i++) switches.push({ x: x + pad + i * (swW + gap), y: swTop, w: swW, h: swH, bit: 8 >> i });
-      return { bannerY, bannerH, switches, btnRect };
+      for (let i = 0; i < 4; i++) switches.push({ x: x + pad + i * (swW + gap), y: swY, w: swW, h: swH, bit: 8 >> i });
+      return { switches, btnRect };
     }
 
     function getDialLayout(mod) {
       const { x, y, w, h } = mod.rect;
-      const crtX = x + 10, crtY = y + 38, crtW = w - 20;
-      const crtH = Math.max(38, Math.min(74, (h - 54) * 0.36));
-      const labelH = 17, topGap = 9;
-      const availH = Math.max(42, (y + h - labelH - 6) - (crtY + crtH + topGap));
+      const crtX = x + 16, crtY = y + 106, crtW = w - 32;
+      const crtH = Math.max(88, Math.min(168, (h - 124) * 0.44));
+      const labelH = 26, topGap = 16;
+      const availH = Math.max(90, (y + h - labelH - 10) - (crtY + crtH + topGap));
       const cy = crtY + crtH + topGap + availH * 0.5;
       if (mod.dual) {
-        const rad = Math.max(16, Math.min(w * 0.16, (availH * 0.5) - 6, 35));
-        return { crtX, crtY, crtW, crtH, rad, labelY: y + h - 7, dials: [{ id: "freq", label: "FREQ", cx: x + w * 0.30, cy }, { id: "amp", label: "AMP", cx: x + w * 0.70, cy }] };
+        const rad = Math.max(34, Math.min(w * 0.18, (availH * 0.48) - 6, 66));
+        return { crtX, crtY, crtW, crtH, rad, labelY: y + h - 12, dials: [{ id: "freq", label: "FREQ", cx: x + w * 0.30, cy }, { id: "amp", label: "AMP", cx: x + w * 0.70, cy }] };
       }
-      const rad = Math.max(18, Math.min(w * 0.21, (availH * 0.5) - 6, 39));
-      return { crtX, crtY, crtW, crtH, rad, labelY: y + h - 7, dials: [{ id: "freq", label: "FREQ", cx: x + w * 0.5, cy }] };
+      const rad = Math.max(38, Math.min(w * 0.24, (availH * 0.48) - 6, 72));
+      return { crtX, crtY, crtW, crtH, rad, labelY: y + h - 12, dials: [{ id: "freq", label: "FREQ", cx: x + w * 0.5, cy }] };
     }
 
     function getPatchbayLayout(mod) {
       const { x, y, w, h } = mod.rect;
-      const topY = y + 42, botY = y + h - 14;
-      const lx = x + Math.max(40, w * 0.25);
-      const rx = x + w - Math.max(40, w * 0.25);
-      const rad = Math.min(14, Math.max(10, (botY - topY) / (mod.count * 2.6)));
+      const topY = y + 114, botY = y + h - 22;
+      const lx = x + Math.max(70, w * 0.25);
+      const rx = x + w - Math.max(70, w * 0.25);
+      const rad = Math.min(22, Math.max(15, (botY - topY) / (mod.count * 2.8)));
       const leftJacks = [], rightJacks = [];
       for (let i = 0; i < mod.count; i++) {
         const jy = topY + ((i + 0.5) / mod.count) * (botY - topY);
-        leftJacks.push({ x: lx, y: jy, r: rad, hit: { x: x + 6, y: jy - rad - 8, w: lx - x + rad + 12, h: (rad + 8) * 2 } });
-        rightJacks.push({ x: rx, y: jy, r: rad, hit: { x: rx - rad - 12, y: jy - rad - 8, w: (x + w - 6) - (rx - rad - 12), h: (rad + 8) * 2 } });
+        leftJacks.push({ x: lx, y: jy, r: rad, hit: { x: x + 10, y: jy - rad - 12, w: lx - x + rad + 18, h: (rad + 12) * 2 } });
+        rightJacks.push({ x: rx, y: jy, r: rad, hit: { x: rx - rad - 18, y: jy - rad - 12, w: (x + w - 10) - (rx - rad - 18), h: (rad + 12) * 2 } });
       }
       return { leftJacks, rightJacks, rad };
     }
 
     function getBreakerLayout(mod) {
       const { x, y, w, h } = mod.rect;
-      const top = y + 68, bot = y + h - 26;
-      const trackH = Math.max(54, bot - top);
-      const trackW = Math.min(34, Math.max(20, w * 0.13));
-      const xs = [x + w * 0.25, x + w * 0.50, x + w * 0.75];
+      const top = y + 122, bot = y + h - 42;
+      const trackH = Math.max(110, bot - top);
+      const trackW = Math.min(46, Math.max(30, w * 0.11));
+      const xs = [x + w * 0.26, x + w * 0.50, x + w * 0.74];
       const rails = xs.map((cx, i) => ({
         idx: i, label: ["A", "B", "C"][i],
         cx, tx: cx - trackW * 0.5, top, bot, trackW, trackH,
         handleY: bot - (mod.levels[i] / 5) * trackH,
-        colRect: { x: cx - w * 0.14, y: top - 14, w: w * 0.28, h: trackH + 34 }
+        colRect: { x: cx - w * 0.13, y: top - 16, w: w * 0.26, h: trackH + 38 }
       }));
       return { rails, top, bot, trackH };
     }
 
     function getMemoryLayout(mod) {
       const { x, y, w, h } = mod.rect;
-      const lcdX = x + 10, lcdY = y + 38, lcdW = w - 20, lcdH = 34;
-      const top = lcdY + lcdH + 16;
-      const pad = 10, gap = Math.min(10, Math.max(5, w * 0.03));
+      const dotsY = y + 112;
+      const top = y + 132;
+      const pad = 18, gap = Math.min(16, Math.max(8, w * 0.03));
       const bw = (w - pad * 2 - gap * 3) / 4;
-      const bh = Math.max(42, Math.min(72, y + h - top - 24));
-      const by = top + (y + h - top - 18 - bh) * 0.5;
+      const bh = Math.max(88, Math.min(160, y + h - top - 44));
+      const by = top + Math.max(0, (y + h - top - 36 - bh) * 0.5);
       const btns = [];
       for (let i = 0; i < 4; i++) btns.push({ pos: i, label: mod.labels[i], x: x + pad + i * (bw + gap), y: by, w: bw, h: bh });
-      return { lcdX, lcdY, lcdW, lcdH, btns };
+      return { dotsY, btns };
     }
 
     function getValveLayout(mod) {
       const { x, y, w, h } = mod.rect;
-      const bh = Math.min(40, Math.max(30, h * 0.22));
-      const gap = 8, pad = 12;
+      const bh = Math.min(58, Math.max(46, (h - 118) * 0.16));
+      const gap = 14, pad = 18;
       const bw = (w - pad * 2 - gap) / 2;
-      const by = y + h - bh - 10;
+      const by = y + h - bh - 18;
       const bleedBtn = { x: x + pad, y: by, w: bw, h: bh };
       const pumpBtn  = { x: x + pad + bw + gap, y: by, w: bw, h: bh };
-      const gRad = Math.min(w * 0.28, (by - (y + 38)) * 0.62, 54);
-      const gcx = x + w * 0.5, gcy = y + 38 + (by - (y + 38)) * 0.62;
+      const availH = by - (y + 108);
+      const gRad = Math.min(w * 0.34, availH * 0.56, 108);
+      const gcx = x + w * 0.5, gcy = y + 108 + availH * 0.62;
       return { bleedBtn, pumpBtn, gcx, gcy, gRad };
     }
 
     function getMorseLayout(mod) {
       const { x, y, w, h } = mod.rect;
-      const lampY = y + 52, legendY = y + 81;
-      const gridTop = legendY + 20, gridH = Math.max(54, y + h - gridTop - 10);
-      const pad = 10, gap = 7;
+      const lampY = y + 134, legendY = y + 186;
+      const gridTop = legendY + 34, gridH = Math.max(100, y + h - gridTop - 16);
+      const pad = 18, gap = 12;
       const bw = (w - pad * 2 - gap) / 2, bh = (gridH - gap) / 2;
       const opts = mod.options.map((code, i) => ({ code, x: x + pad + (i % 2) * (bw + gap), y: gridTop + Math.floor(i / 2) * (bh + gap), w: bw, h: bh }));
       return { lampY, legendY, opts };
@@ -2006,8 +2049,29 @@
         return;
       }
 
-      for (const mod of G.modules) {
-        if (mod.solved || !hitRect(x, y, mod.rect)) continue;
+      // Bottom channel switcher deck buttons
+      for (const tr of G.tabRects) {
+        if (hitRect(x, y, tr)) {
+          G.hover = { mod: null, kind: "tab", idx: tr.idx };
+          canvas.style.cursor = "pointer";
+          return;
+        }
+      }
+
+      // Bay header prev / next arrows
+      if (G.prevBtnRect && hitRect(x, y, G.prevBtnRect)) {
+        G.hover = { mod: null, kind: "arrow", idx: -1 };
+        canvas.style.cursor = "pointer";
+        return;
+      }
+      if (G.nextBtnRect && hitRect(x, y, G.nextBtnRect)) {
+        G.hover = { mod: null, kind: "arrow", idx: 1 };
+        canvas.style.cursor = "pointer";
+        return;
+      }
+
+      const mod = getActiveMod();
+      if (mod && !mod.solved && hitRect(x, y, mod.rect)) {
         if (mod.type === "wires") {
           const w = pickClosestWire(mod, x, y);
           if (w) { G.hover = { mod, kind: "wire", idx: w.idx }; canvas.style.cursor = "pointer"; return; }
@@ -2019,15 +2083,15 @@
           }
         } else if (mod.type === "keypad") {
           const kl = getKeypadLayout(mod);
-          const hit = pickRect(x, y, kl.keys, 2);
+          const hit = pickRect(x, y, kl.keys, 3);
           if (hit) { G.hover = { mod, kind: "key", idx: hit.item.digit }; canvas.style.cursor = "pointer"; return; }
         } else if (mod.type === "switches") {
           const sl = getSwitchLayout(mod);
-          if (hitRect(x, y, sl.btnRect, 2)) { G.hover = { mod, kind: "commit", idx: 0 }; canvas.style.cursor = "pointer"; return; }
-          const hit = pickRect(x, y, sl.switches, 2);
+          if (hitRect(x, y, sl.btnRect, 3)) { G.hover = { mod, kind: "commit", idx: 0 }; canvas.style.cursor = "pointer"; return; }
+          const hit = pickRect(x, y, sl.switches, 3);
           if (hit) { G.hover = { mod, kind: "switch", idx: hit.idx }; canvas.style.cursor = "pointer"; return; }
         } else if (mod.type === "dial") {
-          G.hover = { mod, kind: "dial", idx: 0 }; canvas.style.cursor = G.pointer.down ? "grabbing" : "grab"; return;
+          if (y > mod.rect.y + 98) { G.hover = { mod, kind: "dial", idx: 0 }; canvas.style.cursor = G.pointer.down ? "grabbing" : "grab"; return; }
         } else if (mod.type === "patchbay") {
           const pl = getPatchbayLayout(mod);
           for (let i = 0; i < pl.leftJacks.length; i++) if (hitRect(x, y, pl.leftJacks[i].hit)) {
@@ -2043,15 +2107,15 @@
           }
         } else if (mod.type === "memory") {
           const ml = getMemoryLayout(mod);
-          const hit = pickRect(x, y, ml.btns, 2);
+          const hit = pickRect(x, y, ml.btns, 3);
           if (hit) { G.hover = { mod, kind: "mem", idx: hit.item.pos }; canvas.style.cursor = "pointer"; return; }
         } else if (mod.type === "valve") {
           const vl = getValveLayout(mod);
-          if (hitRect(x, y, vl.bleedBtn, 2)) { G.hover = { mod, kind: "valve", idx: -1 }; canvas.style.cursor = "pointer"; return; }
-          if (hitRect(x, y, vl.pumpBtn, 2))  { G.hover = { mod, kind: "valve", idx: 1 };  canvas.style.cursor = "pointer"; return; }
+          if (hitRect(x, y, vl.bleedBtn, 3)) { G.hover = { mod, kind: "valve", idx: -1 }; canvas.style.cursor = "pointer"; return; }
+          if (hitRect(x, y, vl.pumpBtn, 3))  { G.hover = { mod, kind: "valve", idx: 1 };  canvas.style.cursor = "pointer"; return; }
         } else if (mod.type === "morse") {
           const ml = getMorseLayout(mod);
-          const hit = pickRect(x, y, ml.opts, 2);
+          const hit = pickRect(x, y, ml.opts, 3);
           if (hit) { G.hover = { mod, kind: "morse", idx: hit.idx }; canvas.style.cursor = "pointer"; return; }
         }
       }
@@ -2067,7 +2131,7 @@
       SFX.keypadBeep(digit);
       if (digit === mod.code[mod.entered.length]) {
         mod.entered.push(digit);
-        spawnRing(cx, cy, "#4ade80", 28);
+        spawnRing(cx, cy, "#4ade80", 38);
         if (mod.entered.length >= mod.code.length) markModuleSolved(mod);
       } else {
         mod.entered = [];
@@ -2081,11 +2145,11 @@
 
       if (mod.orderedSeq) {
         if (w.idx === mod.orderedSeq[mod.orderStep]) {
-          SFX.wireSnip(true); spawnSparks(hitX, hitY, "#fde68a", 20); spawnRing(hitX, hitY, "#fde68a", 45);
+          SFX.wireSnip(true); spawnSparks(hitX, hitY, "#fde68a", 24); spawnRing(hitX, hitY, "#fde68a", 54);
           mod.orderStep++;
           if (mod.orderStep >= mod.orderedSeq.length) markModuleSolved(mod);
         } else {
-          SFX.wireSnip(false); spawnSparks(hitX, hitY, "#ff5252", 24);
+          SFX.wireSnip(false); spawnSparks(hitX, hitY, "#ff5252", 26);
           w.cut = false;
           registerStrike("WRONG ORDER", mod);
         }
@@ -2094,8 +2158,8 @@
 
       const isRight = mod.targets.has(w.idx);
       SFX.wireSnip(isRight);
-      spawnSparks(hitX, hitY, isRight ? "#fde68a" : "#ff5252", 22);
-      if (isRight) spawnRing(hitX, hitY, "#fde68a", 46);
+      spawnSparks(hitX, hitY, isRight ? "#fde68a" : "#ff5252", 26);
+      if (isRight) spawnRing(hitX, hitY, "#fde68a", 56);
       if (!isRight) { registerStrike(`WRONG WIRE (${w.volts}V)`, mod); return; }
       let allDone = true;
       mod.targets.forEach((ti) => { if (!mod.wires[ti].cut) allDone = false; });
@@ -2109,8 +2173,8 @@
         mod.plugged[li] = ri;
         mod.selectedSide = ""; mod.selectedIdx = -1;
         SFX.plugClunk(true);
-        spawnSparks(pl.rightJacks[ri].x, pl.rightJacks[ri].y, "#86efac", 16);
-        spawnRing(pl.rightJacks[ri].x, pl.rightJacks[ri].y, "#4ade80", 42);
+        spawnSparks(pl.rightJacks[ri].x, pl.rightJacks[ri].y, "#86efac", 18);
+        spawnRing(pl.rightJacks[ri].x, pl.rightJacks[ri].y, "#4ade80", 48);
         if (mod.plugged.every((v) => v >= 0)) markModuleSolved(mod);
       } else {
         mod.selectedSide = ""; mod.selectedIdx = -1;
@@ -2125,8 +2189,9 @@
       try { canvas.setPointerCapture(e.pointerId); } catch {}
       const { x, y } = getCanvasPoint(e);
       G.pointer.down = true; G.pointer.x = x; G.pointer.y = y; G.pointer.px = x; G.pointer.py = y;
+      G.pointer.startX = x; G.pointer.startY = y;
       G.pointer.activeMod = null; G.pointer.dragType = null; G.pointer.dragIdx = -1;
-      G.pointer.trail = [{ x, y, life: 1 }];
+      G.pointer.trail = [];
 
       // 1. Overheat VENT button
       if (G.overheatActive && hitRect(x, y, G.ventBtnRect, 4)) {
@@ -2137,138 +2202,164 @@
         G.timeLeft = Math.min(130, G.timeLeft + bonus); G.score += 120;
         SFX.setSteam(true); setTimeout(() => SFX.setSteam(false), 240); SFX.switchSnap(true);
         const vx = G.ventBtnRect.x + G.ventBtnRect.w * 0.5, vy = G.ventBtnRect.y + 12;
-        spawnSteam(vx, vy, 16); spawnRing(vx, vy + 16, "#86efac", 60);
+        spawnSteam(vx, vy, 16); spawnRing(vx, vy + 16, "#86efac", 65);
         spawnPopup(vx, vy + 24, `+${bonus.toFixed(1)}s`, "#86efac");
         return;
       }
 
-      // 2. Active hardware modules
-      for (const mod of G.modules) {
-        if (mod.solved || !hitRect(x, y, mod.rect)) continue;
-        G.pointer.activeMod = mod;
+      // 2. Physical Bottom Channel Switcher Deck
+      for (const tr of G.tabRects) {
+        if (hitRect(x, y, tr, 2)) {
+          selectModuleTab(tr.idx);
+          return;
+        }
+      }
 
-        if (mod.type === "wires") {
-          G.pointer.dragType = "slice";
-          const w = pickClosestWire(mod, x, y);
-          if (w) G.pointer.tapWire = { mod, w, x, y, moved: false };
-        } else if (mod.type === "gridlock") {
-          const gl = getGridlockLayout(mod);
-          const col = Math.floor((x - gl.gx) / gl.size), row = Math.floor((y - gl.gy) / gl.size);
-          if (col >= 0 && col < 3 && row >= 0 && row < 3) {
-            const tile = mod.tiles[row * 3 + col];
-            if (tile.kind === "block") { SFX.dialDetent(260); return; }
-            tile.rot = (tile.rot + 1) % 4;
-            SFX.switchSnap(true);
-            solveGridEnergy(mod);
-            if (mod.outLit && !mod.shortHit) mod.pendingSolve = 0.14;
-            else mod.pendingSolve = 0;
-          }
-        } else if (mod.type === "keypad") {
-          const kl = getKeypadLayout(mod);
-          const hit = pickRect(x, y, kl.keys, 2);
-          if (hit) {
-            const k = hit.item;
-            pressKeypadDigit(mod, k.digit, k.x + k.w * 0.5, k.y + k.h * 0.5);
-            return;
-          }
-        } else if (mod.type === "switches") {
-          const sl = getSwitchLayout(mod);
-          if (hitRect(x, y, sl.btnRect, 3)) {
-            const val = (mod.states[0] ? 8 : 0) + (mod.states[1] ? 4 : 0) + (mod.states[2] ? 2 : 0) + (mod.states[3] ? 1 : 0);
-            if (val === mod.target) markModuleSolved(mod);
-            else registerStrike(`GOT ${val}, NEED ${mod.target}`, mod);
-            return;
-          }
-          const hit = pickRect(x, y, sl.switches, 2);
-          if (hit) {
-            mod.states[hit.idx] = !mod.states[hit.idx];
-            SFX.switchSnap(mod.states[hit.idx]);
-            return;
-          }
-        } else if (mod.type === "dial") {
-          const dl = getDialLayout(mod);
-          let bestIdx = 0, bestDist = 9999;
-          dl.dials.forEach((d, idx) => { const dist = Math.hypot(x - d.cx, y - d.cy); if (dist < bestDist) { bestDist = dist; bestIdx = idx; } });
-          G.pointer.dragType = "dial";
-          G.pointer.dragIdx = bestIdx;
-          G.pointer.dialMoved = false;
-          G.pointer.dialStartX = x; G.pointer.dialStartY = y;
-        } else if (mod.type === "patchbay") {
-          const pl = getPatchbayLayout(mod);
-          for (let i = 0; i < pl.leftJacks.length; i++) {
-            if (mod.plugged[i] === -1 && hitRect(x, y, pl.leftJacks[i].hit)) {
-              if (mod.selectedSide === "R" && mod.selectedIdx >= 0) {
-                tryConnectPatch(mod, i, mod.selectedIdx);
-                return;
-              }
-              G.pointer.dragType = "patch";
-              mod.draggingSide = "L"; mod.draggingIdx = i; mod.dragX = x; mod.dragY = y;
-              mod.selectedSide = "L"; mod.selectedIdx = i;
-              SFX.plugClunk(true);
+      // 3. Bay Header Prev / Next Arrows
+      if (G.prevBtnRect && hitRect(x, y, G.prevBtnRect, 4)) { selectModuleTab(G.activeTab - 1); return; }
+      if (G.nextBtnRect && hitRect(x, y, G.nextBtnRect, 4)) { selectModuleTab(G.activeTab + 1); return; }
+
+      // 4. Active Hardware Module in Recessed Bay
+      const mod = getActiveMod();
+      if (!mod || !hitRect(x, y, mod.rect)) return;
+
+      // Swipe horizontally anywhere on the top bay header / OLED banner (or solved bay) to flip modules!
+      if (mod.solved || y < mod.rect.y + 98) {
+        G.pointer.dragType = "swipe";
+        return;
+      }
+
+      G.pointer.activeMod = mod;
+      if (mod.type === "wires") {
+        G.pointer.dragType = "slice";
+        G.pointer.trail = [{ x, y, life: 1 }];
+        const w = pickClosestWire(mod, x, y);
+        if (w) G.pointer.tapWire = { mod, w, x, y, moved: false };
+      } else if (mod.type === "gridlock") {
+        const gl = getGridlockLayout(mod);
+        const col = Math.floor((x - gl.gx) / gl.size), row = Math.floor((y - gl.gy) / gl.size);
+        if (col >= 0 && col < 3 && row >= 0 && row < 3) {
+          const tile = mod.tiles[row * 3 + col];
+          if (tile.kind === "block") { SFX.dialDetent(260); return; }
+          tile.rot = (tile.rot + 1) % 4;
+          SFX.switchSnap(true);
+          solveGridEnergy(mod);
+          if (mod.outLit && !mod.shortHit) mod.pendingSolve = 0.14;
+          else mod.pendingSolve = 0;
+        } else {
+          G.pointer.dragType = "swipe";
+        }
+      } else if (mod.type === "keypad") {
+        const kl = getKeypadLayout(mod);
+        const hit = pickRect(x, y, kl.keys, 3);
+        if (hit) {
+          const k = hit.item;
+          pressKeypadDigit(mod, k.digit, k.x + k.w * 0.5, k.y + k.h * 0.5);
+          return;
+        }
+        G.pointer.dragType = "swipe";
+      } else if (mod.type === "switches") {
+        const sl = getSwitchLayout(mod);
+        if (hitRect(x, y, sl.btnRect, 4)) {
+          const val = (mod.states[0] ? 8 : 0) + (mod.states[1] ? 4 : 0) + (mod.states[2] ? 2 : 0) + (mod.states[3] ? 1 : 0);
+          if (val === mod.target) markModuleSolved(mod);
+          else registerStrike(`GOT ${val}, NEED ${mod.target}`, mod);
+          return;
+        }
+        const hit = pickRect(x, y, sl.switches, 3);
+        if (hit) {
+          mod.states[hit.idx] = !mod.states[hit.idx];
+          SFX.switchSnap(mod.states[hit.idx]);
+          return;
+        }
+        G.pointer.dragType = "swipe";
+      } else if (mod.type === "dial") {
+        const dl = getDialLayout(mod);
+        let bestIdx = 0, bestDist = 9999;
+        dl.dials.forEach((d, idx) => { const dist = Math.hypot(x - d.cx, y - d.cy); if (dist < bestDist) { bestDist = dist; bestIdx = idx; } });
+        G.pointer.dragType = "dial";
+        G.pointer.dragIdx = bestIdx;
+        G.pointer.dialMoved = false;
+        G.pointer.dialStartX = x; G.pointer.dialStartY = y;
+      } else if (mod.type === "patchbay") {
+        const pl = getPatchbayLayout(mod);
+        for (let i = 0; i < pl.leftJacks.length; i++) {
+          if (mod.plugged[i] === -1 && hitRect(x, y, pl.leftJacks[i].hit)) {
+            if (mod.selectedSide === "R" && mod.selectedIdx >= 0) {
+              tryConnectPatch(mod, i, mod.selectedIdx);
               return;
             }
-          }
-          for (let i = 0; i < pl.rightJacks.length; i++) {
-            if (!mod.plugged.includes(i) && hitRect(x, y, pl.rightJacks[i].hit)) {
-              if (mod.selectedSide === "L" && mod.selectedIdx >= 0) {
-                tryConnectPatch(mod, mod.selectedIdx, i);
-                return;
-              }
-              G.pointer.dragType = "patch";
-              mod.draggingSide = "R"; mod.draggingIdx = i; mod.dragX = x; mod.dragY = y;
-              mod.selectedSide = "R"; mod.selectedIdx = i;
-              SFX.plugClunk(true);
-              return;
-            }
-          }
-        } else if (mod.type === "breaker") {
-          const bl = getBreakerLayout(mod);
-          let bestIdx = 0, bestD = 9999;
-          bl.rails.forEach((r) => { const d = Math.abs(x - r.cx); if (d < bestD) { bestD = d; bestIdx = r.idx; } });
-          G.pointer.dragType = "breaker";
-          G.pointer.dragIdx = bestIdx;
-          const r = bl.rails[bestIdx];
-          const lvlVal = Math.max(0, Math.min(5, Math.round(((r.bot - y) / r.trackH) * 5)));
-          if (lvlVal !== mod.levels[bestIdx]) { mod.levels[bestIdx] = lvlVal; SFX.dialDetent(650 + lvlVal * 150); }
-        } else if (mod.type === "memory") {
-          const ml = getMemoryLayout(mod);
-          const hit = pickRect(x, y, ml.btns, 2);
-          if (hit) {
-            const b = hit.item;
-            SFX.keypadBeep(b.label);
-            if (b.pos === mod.targetPos) {
-              mod.history.push({ pos: b.pos, label: b.label });
-              mod.stage++;
-              spawnSparks(b.x + b.w * 0.5, b.y + b.h * 0.5, "#86efac", 14);
-              spawnRing(b.x + b.w * 0.5, b.y + b.h * 0.5, "#4ade80", 36);
-              if (mod.stage >= 3) markModuleSolved(mod);
-              else buildMemoryStage(mod, mod.stage);
-            } else {
-              mod.stage = 0; mod.history = [];
-              buildMemoryStage(mod, 0);
-              registerStrike(`MEMORY RESET (HIT ${b.label})`, mod);
-            }
-            return;
-          }
-        } else if (mod.type === "valve") {
-          const vl = getValveLayout(mod);
-          if (hitRect(x, y, vl.bleedBtn, 3)) {
-            G.pointer.dragType = "valve"; mod.action = -1; SFX.setSteam(true); SFX.switchSnap(true);
-          } else if (hitRect(x, y, vl.pumpBtn, 3)) {
-            G.pointer.dragType = "valve"; mod.action = 1; SFX.switchSnap(true);
-          }
-        } else if (mod.type === "morse") {
-          const ml = getMorseLayout(mod);
-          const hit = pickRect(x, y, ml.opts, 2);
-          if (hit) {
-            const o = hit.item;
-            SFX.keypadBeep(5);
-            if (o.code === mod.target) markModuleSolved(mod);
-            else registerStrike(`WRONG CODE (${o.code})`, mod);
+            G.pointer.dragType = "patch";
+            mod.draggingSide = "L"; mod.draggingIdx = i; mod.dragX = x; mod.dragY = y;
+            mod.selectedSide = "L"; mod.selectedIdx = i;
+            SFX.plugClunk(true);
             return;
           }
         }
-        return;
+        for (let i = 0; i < pl.rightJacks.length; i++) {
+          if (!mod.plugged.includes(i) && hitRect(x, y, pl.rightJacks[i].hit)) {
+            if (mod.selectedSide === "L" && mod.selectedIdx >= 0) {
+              tryConnectPatch(mod, mod.selectedIdx, i);
+              return;
+            }
+            G.pointer.dragType = "patch";
+            mod.draggingSide = "R"; mod.draggingIdx = i; mod.dragX = x; mod.dragY = y;
+            mod.selectedSide = "R"; mod.selectedIdx = i;
+            SFX.plugClunk(true);
+            return;
+          }
+        }
+        G.pointer.dragType = "swipe";
+      } else if (mod.type === "breaker") {
+        const bl = getBreakerLayout(mod);
+        let bestIdx = 0, bestD = 9999;
+        bl.rails.forEach((r) => { const d = Math.abs(x - r.cx); if (d < bestD) { bestD = d; bestIdx = r.idx; } });
+        G.pointer.dragType = "breaker";
+        G.pointer.dragIdx = bestIdx;
+        const r = bl.rails[bestIdx];
+        const lvlVal = Math.max(0, Math.min(5, Math.round(((r.bot - y) / r.trackH) * 5)));
+        if (lvlVal !== mod.levels[bestIdx]) { mod.levels[bestIdx] = lvlVal; SFX.dialDetent(650 + lvlVal * 150); }
+      } else if (mod.type === "memory") {
+        const ml = getMemoryLayout(mod);
+        const hit = pickRect(x, y, ml.btns, 3);
+        if (hit) {
+          const b = hit.item;
+          SFX.keypadBeep(b.label);
+          if (b.pos === mod.targetPos) {
+            mod.history.push({ pos: b.pos, label: b.label });
+            mod.stage++;
+            spawnSparks(b.x + b.w * 0.5, b.y + b.h * 0.5, "#86efac", 18);
+            spawnRing(b.x + b.w * 0.5, b.y + b.h * 0.5, "#4ade80", 48);
+            if (mod.stage >= 3) markModuleSolved(mod);
+            else buildMemoryStage(mod, mod.stage);
+          } else {
+            mod.stage = 0; mod.history = [];
+            buildMemoryStage(mod, 0);
+            registerStrike(`MEMORY RESET (HIT ${b.label})`, mod);
+          }
+          return;
+        }
+        G.pointer.dragType = "swipe";
+      } else if (mod.type === "valve") {
+        const vl = getValveLayout(mod);
+        if (hitRect(x, y, vl.bleedBtn, 4)) {
+          G.pointer.dragType = "valve"; mod.action = -1; SFX.setSteam(true); SFX.switchSnap(true);
+        } else if (hitRect(x, y, vl.pumpBtn, 4)) {
+          G.pointer.dragType = "valve"; mod.action = 1; SFX.switchSnap(true);
+        } else {
+          G.pointer.dragType = "swipe";
+        }
+      } else if (mod.type === "morse") {
+        const ml = getMorseLayout(mod);
+        const hit = pickRect(x, y, ml.opts, 3);
+        if (hit) {
+          const o = hit.item;
+          SFX.keypadBeep(5);
+          if (o.code === mod.target) markModuleSolved(mod);
+          else registerStrike(`WRONG CODE (${o.code})`, mod);
+          return;
+        }
+        G.pointer.dragType = "swipe";
       }
     });
 
@@ -2291,12 +2382,11 @@
         for (const w of mod.wires) {
           if (w.cut) continue;
           const g = getWireGeometry(mod, w.idx);
-          if (segIntersect(px, py, x, y, g.x1 - 10, g.y1, g.x2 + 10, g.y2)) tryCutWire(mod, w, x, g.y1);
+          if (segIntersect(px, py, x, y, g.x1 - 12, g.y1, g.x2 + 12, g.y2)) tryCutWire(mod, w, x, g.y1);
         }
       } else if (G.pointer.dragType === "dial") {
         if (Math.hypot(x - G.pointer.dialStartX, y - G.pointer.dialStartY) > 4) G.pointer.dialMoved = true;
-        // Supports BOTH horizontal AND vertical drag with fine precision!
-        const delta = ((x - px) - (y - py) * 0.75) * 0.0026;
+        const delta = ((x - px) - (y - py) * 0.75) * 0.0024;
         if (G.pointer.dragIdx === 0) {
           mod.value = Math.max(0.02, Math.min(0.98, mod.value + delta));
           mod.angleF = mod.value * Math.PI * 3.5;
@@ -2323,6 +2413,12 @@
 
     function releasePointer() {
       if (!G.pointer.down) return;
+      if (G.pointer.dragType === "swipe" && G.mode === "PLAYING" && G.modules.length > 1) {
+        const dx = G.pointer.x - G.pointer.startX, dy = G.pointer.y - G.pointer.startY;
+        if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+          selectModuleTab(G.activeTab + (dx < 0 ? 1 : -1));
+        }
+      }
       if (G.pointer.tapWire && !G.pointer.tapWire.moved && G.mode === "PLAYING") {
         const { mod, w, x, y } = G.pointer.tapWire; tryCutWire(mod, w, x, y);
       }
@@ -2333,7 +2429,6 @@
         if (G.pointer.dragType === "valve") {
           mod.action = 0; SFX.setSteam(false); SFX.switchSnap(false);
         } else if (G.pointer.dragType === "dial" && !G.pointer.dialMoved) {
-          // Fine tap nudge left/right of dial center!
           const dl = getDialLayout(mod);
           const d = dl.dials[G.pointer.dragIdx];
           const step = G.pointer.x >= d.cx ? 0.016 : -0.016;
@@ -2365,16 +2460,85 @@
     ========================================================================= */
     function isHintMod(mod) { return G.activeHint && G.activeHint.mod === mod && G.activeHint.timer > 0; }
 
-    function drawScrew(x, y, r = 4.5) {
+    function drawScrew(x, y, r = 5.5) {
       ctx.save();
-      ctx.fillStyle = "#2b323b"; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = "rgba(0,0,0,0.65)"; ctx.lineWidth = 1.2; ctx.stroke();
-      ctx.strokeStyle = "#0e1216"; ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.moveTo(x - r * 0.6, y - r * 0.4); ctx.lineTo(x + r * 0.6, y + r * 0.4); ctx.stroke();
+      // Recessed socket well
+      ctx.fillStyle = "rgba(0,0,0,0.65)";
+      ctx.beginPath(); ctx.arc(x, y + 1, r + 1.5, 0, Math.PI * 2); ctx.fill();
+      const g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.35, 1, x, y, r);
+      g.addColorStop(0, "#64748b"); g.addColorStop(0.55, "#334155"); g.addColorStop(1, "#11161c");
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "rgba(255,255,255,0.18)"; ctx.lineWidth = 0.9; ctx.stroke();
+      // Machined hex socket hole
+      ctx.fillStyle = "#080b0f";
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (i * Math.PI) / 3 - Math.PI / 6;
+        const px = x + Math.cos(a) * (r * 0.52), py = y + Math.sin(a) * (r * 0.52);
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath(); ctx.fill();
       ctx.restore();
     }
 
-    function drawFitText(c, text, x, y, maxW, maxPx, minPx = 9.5, weight = 900) {
+    function drawDomeLED(x, y, r, color, lit = true) {
+      ctx.save();
+      // Metal bezel collar
+      ctx.fillStyle = "#1e2630";
+      ctx.beginPath(); ctx.arc(x, y, r + 2.2, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "rgba(255,255,255,0.18)"; ctx.lineWidth = 1; ctx.stroke();
+      if (lit) {
+        ctx.shadowColor = color; ctx.shadowBlur = r * 2.4;
+      }
+      const g = ctx.createRadialGradient(x - r * 0.3, y - r * 0.3, 0.5, x, y, r);
+      if (lit) {
+        g.addColorStop(0, "#ffffff"); g.addColorStop(0.35, color); g.addColorStop(1, color);
+      } else {
+        g.addColorStop(0, "#334155"); g.addColorStop(1, "#0f172a");
+      }
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+      ctx.shadowBlur = 0;
+      // Glass specular dot
+      ctx.fillStyle = lit ? "rgba(255,255,255,0.75)" : "rgba(255,255,255,0.22)";
+      ctx.beginPath(); ctx.arc(x - r * 0.32, y - r * 0.32, r * 0.28, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+
+    function drawTactileKey(x, y, w, h, opts = {}) {
+      const {
+        topCol = "#2a3441", botCol = "#161d26", rimCol = "#475569",
+        depth = 5, radius = 7, pressed = false, glow = ""
+      } = opts;
+      const dy = pressed ? Math.max(2, depth - 1) : 0;
+      ctx.save();
+      // Cast recessed key shadow
+      ctx.fillStyle = "rgba(0,0,0,0.68)";
+      ctx.beginPath(); ctx.roundRect(x, y + depth + 1, w, h, radius); ctx.fill();
+      // Side wall thickness
+      ctx.fillStyle = "#0b0f14";
+      ctx.beginPath(); ctx.roundRect(x, y + depth, w, h, radius); ctx.fill();
+      // Key face
+      const bg = ctx.createLinearGradient(x, y + dy, x, y + dy + h);
+      bg.addColorStop(0, topCol); bg.addColorStop(1, botCol);
+      ctx.fillStyle = bg;
+      if (glow) { ctx.shadowColor = glow; ctx.shadowBlur = 12; }
+      ctx.beginPath(); ctx.roundRect(x, y + dy, w, h, radius); ctx.fill();
+      ctx.shadowBlur = 0;
+      // Top-edge metallic bevel highlight
+      ctx.strokeStyle = "rgba(255,255,255,0.16)"; ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(x + radius, y + dy + 1.2); ctx.lineTo(x + w - radius, y + dy + 1.2);
+      ctx.stroke();
+      // Rim stroke
+      ctx.strokeStyle = rimCol; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.roundRect(x, y + dy, w, h, radius); ctx.stroke();
+      ctx.restore();
+      return dy;
+    }
+
+    function drawFitText(c, text, x, y, maxW, maxPx, minPx = 10, weight = 900) {
       let px = maxPx;
       c.font = `${weight} ${px}px ui-monospace, Menlo, monospace`;
       const m = c.measureText(text).width;
@@ -2390,123 +2554,210 @@
       "CIPHER PAD": "CIPHER", "LOAD RAILS": "LOAD", "PATCHBAY": "PATCH", "PRESSURE": "VALVE"
     };
 
+    function getModuleProblemText(mod) {
+      if (mod.solved) return "MODULE DISARMED ✓";
+      if (mod.type === "wires") return mod.ruleText;
+      if (mod.type === "gridlock") return "ROTATE PIPES: CONNECT IN → OUT";
+      if (mod.type === "keypad") {
+        if (mod.hint === "PUNCH REVERSE") return "ENTER CODE BACKWARDS";
+        if (mod.hint === "ADD +BAT EACH") return `ADD +BAT (${G.spec.bat}) TO EACH DIGIT`;
+        if (mod.hint === "SOLVE 4 OPS") return "SOLVE ALL 4 MATH OPS";
+        return mod.hint;
+      }
+      if (mod.type === "switches") return mod.prompt;
+      if (mod.type === "dial") return mod.dual ? "MATCH WAVE: DRAG FREQ + AMP" : "MATCH WAVE: DRAG FREQ DIAL";
+      if (mod.type === "patchbay") return mod.hint === "MATCH SYMBOL" ? "CONNECT MATCHING SYMBOLS" : "CONNECT PAIRS SUMMING TO 10";
+      if (mod.type === "breaker") {
+        const sum = mod.levels[0] + mod.levels[1] + mod.levels[2];
+        return `LOAD ${sum} / ${mod.targetSum}A  •  ${mod.ruleType === "desc" ? "A > B > C" : "ALL DIFFERENT"}`;
+      }
+      if (mod.type === "memory") return `S${mod.stage + 1}/3: ${mod.prompt}`;
+      if (mod.type === "valve") return mod.stagesTotal > 1 ? `HOLD GREEN (STAGE ${mod.stage + 1}/${mod.stagesTotal})` : "HOLD NEEDLE IN GREEN ZONE";
+      if (mod.type === "morse") return "DECODE 2-LETTER MORSE SIGNAL";
+      return mod.hint;
+    }
+
     function drawModuleFrame(mod, t) {
       const { x, y, w, h } = mod.rect;
       const skin = getSkin();
       const hinted = isHintMod(mod);
+      const modIdx = Math.max(0, G.modules.indexOf(mod));
       ctx.save();
-      ctx.fillStyle = mod.solved ? "#0c1d15" : "#0e1216";
-      ctx.beginPath(); ctx.roundRect(x, y, w, h, 6); ctx.fill();
-      ctx.strokeStyle = mod.errFlash > 0.05
-        ? `rgba(239, 68, 68, ${0.4 + mod.errFlash * 0.6})`
-        : hinted ? `rgba(56, 189, 248, ${0.55 + 0.4 * Math.sin(t * 9)})`
-        : mod.solved ? "rgba(34, 197, 94, 0.78)"
-        : "rgba(148, 163, 184, 0.25)";
-      ctx.lineWidth = mod.solved || hinted || mod.errFlash > 0.05 ? 2 : 1.2; ctx.stroke();
 
-      ctx.fillStyle = "rgba(255, 255, 255, 0.04)"; ctx.fillRect(x + 2, y + 2, w - 4, 31);
-      ctx.fillStyle = "rgba(0,0,0,0.5)"; ctx.fillRect(x + 2, y + 33, w - 4, 1);
+      // Deep recessed physical steel bay housing
+      const bayBg = ctx.createLinearGradient(x, y, x, y + h);
+      bayBg.addColorStop(0, mod.solved ? "#091b13" : "#0b0f14");
+      bayBg.addColorStop(1, mod.solved ? "#0c2419" : "#111720");
+      ctx.fillStyle = bayBg;
+      ctx.beginPath(); ctx.roundRect(x, y, w, h, 9); ctx.fill();
 
-      const ledColor = mod.solved ? "#22c55e" : (mod.errFlash > 0.1 ? "#ef4444" : skin.trim);
-      ctx.fillStyle = ledColor; ctx.shadowColor = ledColor; ctx.shadowBlur = 8;
-      ctx.beginPath(); ctx.arc(x + 13, y + 17.5, 4.2, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
-
-      const compact = w < 235;
-      const titleTxt = compact && SHORT_TITLES[mod.title] ? SHORT_TITLES[mod.title] : mod.title;
-      const titlePx = compact ? 11 : 12.5;
-      ctx.font = `900 ${titlePx}px ui-monospace, Menlo, monospace`;
-      ctx.fillStyle = "#f1f5f9"; ctx.textAlign = "left";
-      ctx.fillText(titleTxt, x + 22, y + 21.5);
-      const titleW = ctx.measureText(titleTxt).width;
-
-      const hasOwnBanner = mod.type === "wires" || mod.type === "switches" || mod.type === "breaker";
-      let badgeTxt = mod.solved ? "CLEAR ✓" : mod.hint;
-      if (!mod.solved && mod.type === "gridlock" && !compact) badgeTxt = "CONNECT IN→OUT";
-      if (!mod.solved && mod.type === "wires" && compact) badgeTxt = "CUT";
-      if (!mod.solved && mod.type === "switches" && compact) badgeTxt = "8·4·2·1";
-
-      const maxPillW = Math.max(58, (x + w - 7) - (x + 22 + titleW + 8));
-      ctx.font = `900 ${compact ? 11.5 : 13.5}px ui-monospace, Menlo, monospace`;
-      const desiredW = ctx.measureText(badgeTxt).width + 16;
-      const pillW = Math.min(maxPillW, Math.max(compact ? 64 : 88, desiredW));
-      const pillX = x + w - 7 - pillW, pillY = y + 6, pillH = 23;
-
-      if (mod.solved) {
-        ctx.fillStyle = "rgba(34, 197, 94, 0.24)";
-        ctx.strokeStyle = "#4ade80";
-      } else if (!hasOwnBanner) {
-        ctx.fillStyle = "rgba(245, 158, 11, 0.24)";
-        ctx.strokeStyle = "rgba(251, 191, 36, 0.85)";
-      } else {
-        ctx.fillStyle = "rgba(148, 163, 184, 0.12)";
-        ctx.strokeStyle = "rgba(148, 163, 184, 0.34)";
+      // Inner inset top & left shadow for genuine recessed depth
+      ctx.save();
+      ctx.beginPath(); ctx.roundRect(x, y, w, h, 9); ctx.clip();
+      const topShad = ctx.createLinearGradient(x, y, x, y + 14);
+      topShad.addColorStop(0, "rgba(0,0,0,0.68)"); topShad.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = topShad; ctx.fillRect(x, y, w, 14);
+      // Subtle machined backplate dot texture
+      ctx.fillStyle = "rgba(255,255,255,0.018)";
+      for (let gx = x + 16; gx < x + w - 12; gx += 22) {
+        for (let gy = y + 108; gy < y + h - 12; gy += 22) {
+          ctx.fillRect(gx, gy, 1.5, 1.5);
+        }
       }
-      ctx.lineWidth = !hasOwnBanner || mod.solved ? 1.3 : 1;
-      ctx.beginPath(); ctx.roundRect(pillX, pillY, pillW, pillH, 4); ctx.fill(); ctx.stroke();
+      ctx.restore();
 
-      ctx.fillStyle = mod.solved ? "#86efac" : (!hasOwnBanner ? "#fef08a" : "#cbd5e1");
+      // Recessed bay outer bezel stroke
+      ctx.strokeStyle = mod.errFlash > 0.05
+        ? `rgba(239, 68, 68, ${0.45 + mod.errFlash * 0.55})`
+        : hinted ? `rgba(56, 189, 248, ${0.6 + 0.4 * Math.sin(t * 9)})`
+        : mod.solved ? "rgba(74, 222, 128, 0.85)"
+        : "rgba(148, 163, 184, 0.34)";
+      ctx.lineWidth = mod.solved || hinted || mod.errFlash > 0.05 ? 2.4 : 1.6;
+      ctx.beginPath(); ctx.roundRect(x, y, w, h, 9); ctx.stroke();
+
+      // Top brushed faceplate header bar
+      const headG = ctx.createLinearGradient(x, y + 2, x, y + 40);
+      headG.addColorStop(0, "rgba(255,255,255,0.08)"); headG.addColorStop(1, "rgba(0,0,0,0.22)");
+      ctx.fillStyle = headG;
+      ctx.beginPath(); ctx.roundRect(x + 2, y + 2, w - 4, 38, [7, 7, 0, 0]); ctx.fill();
+      ctx.fillStyle = "rgba(0,0,0,0.65)"; ctx.fillRect(x + 2, y + 40, w - 4, 1.5);
+
+      // Dome status LED + Bay Title
+      const ledColor = mod.solved ? "#22c55e" : (mod.errFlash > 0.1 ? "#ef4444" : skin.trim);
+      drawDomeLED(x + 20, y + 21, 5.2, ledColor, true);
+
+      ctx.fillStyle = "#f8fafc"; ctx.textAlign = "left";
+      drawFitText(ctx, `BAY 0${modIdx + 1} // ${mod.title}`, x + 34, y + 26, w - 135, 14.5, 11, 900);
+
+      // Tactile Prev / Next bay arrows when multiple modules exist
+      if (G.modules.length > 1) {
+        const bw = 28, bh = 24, by = y + 9;
+        const nextR = { x: x + w - 10 - bw, y: by, w: bw, h: bh };
+        const prevR = { x: nextR.x - bw - 38, y: by, w: bw, h: bh };
+        G.prevBtnRect = prevR; G.nextBtnRect = nextR;
+
+        const drawArr = (r, sym, dir) => {
+          const hov = G.hover.kind === "arrow" && G.hover.idx === dir;
+          ctx.fillStyle = hov ? "#2b3746" : "#151c24";
+          ctx.strokeStyle = hov ? skin.trim : "rgba(148,163,184,0.35)"; ctx.lineWidth = 1.2;
+          ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 4); ctx.fill(); ctx.stroke();
+          ctx.font = "900 14px ui-monospace, Menlo, monospace";
+          ctx.fillStyle = hov ? "#fef08a" : "#cbd5e1"; ctx.textAlign = "center";
+          ctx.fillText(sym, r.x + r.w * 0.5, r.y + 17);
+        };
+        drawArr(prevR, "‹", -1);
+        drawArr(nextR, "›", 1);
+
+        ctx.font = "900 11.5px ui-monospace, Menlo, monospace";
+        ctx.fillStyle = "#94a3b8"; ctx.textAlign = "center";
+        ctx.fillText(`${modIdx + 1}/${G.modules.length}`, (prevR.x + prevR.w + nextR.x) * 0.5, by + 16);
+      } else {
+        G.prevBtnRect = null; G.nextBtnRect = null;
+      }
+
+      // HUGE RECESSED BACKLIT OLED PROBLEM DISPLAY (y + 48 .. y + 94, 46px tall!)
+      const ox = x + 12, oy = y + 48, ow = w - 24, oh = 46;
+      const isBreakerValid = mod.type === "breaker" && checkBreakerValid(mod);
+      const okGlow = mod.solved || isBreakerValid;
+
+      ctx.fillStyle = "#05090d";
+      ctx.beginPath(); ctx.roundRect(ox, oy, ow, oh, 6); ctx.fill();
+      const oledG = ctx.createLinearGradient(ox, oy, ox, oy + oh);
+      if (okGlow) {
+        oledG.addColorStop(0, "rgba(22, 163, 74, 0.28)"); oledG.addColorStop(1, "rgba(10, 48, 28, 0.42)");
+      } else {
+        oledG.addColorStop(0, "rgba(245, 158, 11, 0.24)"); oledG.addColorStop(1, "rgba(120, 53, 15, 0.30)");
+      }
+      ctx.fillStyle = oledG;
+      ctx.beginPath(); ctx.roundRect(ox, oy, ow, oh, 6); ctx.fill();
+
+      // Subtle CRT glass reflection line across OLED screen
+      ctx.fillStyle = "rgba(255,255,255,0.05)";
+      ctx.beginPath(); ctx.roundRect(ox + 2, oy + 2, ow - 4, oh * 0.42, [4, 4, 0, 0]); ctx.fill();
+
+      ctx.strokeStyle = okGlow ? "#4ade80" : "rgba(251, 191, 36, 0.88)";
+      ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.roundRect(ox, oy, ow, oh, 6); ctx.stroke();
+
+      // Glowing crisp problem statement!
+      const probTxt = getModuleProblemText(mod);
+      ctx.fillStyle = okGlow ? "#86efac" : "#fef08a";
+      ctx.shadowColor = okGlow ? "rgba(74, 222, 128, 0.55)" : "rgba(251, 191, 36, 0.5)";
+      ctx.shadowBlur = 10;
       ctx.textAlign = "center";
-      drawFitText(
-        ctx, badgeTxt, pillX + pillW * 0.5, pillY + 16,
-        pillW - 10, !hasOwnBanner || mod.solved ? (compact ? 12 : 13.5) : 11, 9, 900
-      );
+      drawFitText(ctx, probTxt, ox + ow * 0.5, oy + 30.5, ow - 22, 20, 12.5, 900);
+      ctx.shadowBlur = 0;
+
+      // Breaker lock progress strip tucked along bottom edge of OLED
+      if (mod.type === "breaker" && mod.lockProg > 0.02 && !mod.solved) {
+        ctx.fillStyle = "#4ade80";
+        ctx.fillRect(ox + 3, oy + oh - 4, (ow - 6) * mod.lockProg, 3);
+      }
+
       ctx.restore();
     }
 
     function drawWireModule(mod, t) {
       drawModuleFrame(mod, t);
-      const { x, y, w } = mod.rect;
       const hintSet = isHintMod(mod) && Array.isArray(G.activeHint.data) ? new Set(G.activeHint.data) : null;
       ctx.save();
-      ctx.fillStyle = mod.solved ? "rgba(34,197,94,0.18)" : "rgba(245,158,11,0.22)";
-      ctx.strokeStyle = mod.solved ? "rgba(74,222,128,0.68)" : "rgba(251,191,36,0.82)";
-      ctx.lineWidth = 1.4; ctx.beginPath(); ctx.roundRect(x + 9, y + 37, w - 18, 27, 4); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = mod.solved ? "#86efac" : "#fef08a"; ctx.textAlign = "center";
-      drawFitText(ctx, mod.solved ? "CIRCUIT SAFE" : mod.ruleText, x + w * 0.5, y + 55.5, w - 28, 15, 11, 900);
 
       mod.wires.forEach((wire) => {
         const g = getWireGeometry(mod, wire.idx), wy = g.y1;
         const hov = G.hover.mod === mod && G.hover.kind === "wire" && G.hover.idx === wire.idx;
         const hinted = hintSet && hintSet.has(wire.idx) && !wire.cut;
 
+        // Heavy machined brass terminal posts on both sides
         [g.x1, g.x2].forEach((tx, side) => {
-          ctx.fillStyle = "#475569"; ctx.beginPath(); ctx.arc(tx, wy, 6, 0, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = "#c49a52"; ctx.beginPath(); ctx.arc(tx, wy, 3.2, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "rgba(0,0,0,0.6)"; ctx.beginPath(); ctx.arc(tx, wy + 2, 10.5, 0, Math.PI * 2); ctx.fill();
+          const pg = ctx.createRadialGradient(tx - 3, wy - 3, 1, tx, wy, 10);
+          pg.addColorStop(0, "#64748b"); pg.addColorStop(0.6, "#334155"); pg.addColorStop(1, "#0f172a");
+          ctx.fillStyle = pg; ctx.beginPath(); ctx.arc(tx, wy, 9.5, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = "rgba(255,255,255,0.22)"; ctx.lineWidth = 1; ctx.stroke();
+          ctx.fillStyle = "#d9a954"; ctx.beginPath(); ctx.arc(tx, wy, 4.8, 0, Math.PI * 2); ctx.fill();
           if (side === 0 && wire.marked && !wire.cut) {
-            const pulse = 0.5 + 0.5 * Math.sin(t * 10);
-            ctx.fillStyle = "#fbbf24"; ctx.shadowColor = "#fbbf24"; ctx.shadowBlur = 8 * pulse + 4;
-            ctx.beginPath(); ctx.arc(tx - 11, wy, 4.2, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
+            drawDomeLED(tx - 18, wy, 5.2, "#fbbf24", true);
           }
         });
-        const bend = Math.sin(wire.idx * 1.7 + 0.6) * 4.5;
+
+        const bend = Math.sin(wire.idx * 1.7 + 0.6) * 8;
         if (!wire.cut) {
           if (hinted || hov) {
             ctx.strokeStyle = hinted ? `rgba(56, 189, 248, ${0.55 + 0.35 * Math.sin(t * 10)})` : "rgba(255,255,255,0.28)";
-            ctx.lineWidth = hinted ? 14 : 12; ctx.lineCap = "round";
+            ctx.lineWidth = hinted ? 20 : 16; ctx.lineCap = "round";
             ctx.beginPath(); ctx.moveTo(g.x1, wy); ctx.quadraticCurveTo((g.x1 + g.x2) * 0.5, wy + bend, g.x2, wy); ctx.stroke();
           }
-          ctx.strokeStyle = "rgba(0,0,0,0.6)"; ctx.lineWidth = 8; ctx.lineCap = "round";
-          ctx.beginPath(); ctx.moveTo(g.x1, wy + 2.5); ctx.quadraticCurveTo((g.x1 + g.x2) * 0.5, wy + bend + 2.5, g.x2, wy + 2.5); ctx.stroke();
-          ctx.strokeStyle = wire.color.dark; ctx.lineWidth = 7.5;
+          // Cast drop shadow onto bay floor
+          ctx.strokeStyle = "rgba(0,0,0,0.68)"; ctx.lineWidth = 11.5; ctx.lineCap = "round";
+          ctx.beginPath(); ctx.moveTo(g.x1, wy + 5); ctx.quadraticCurveTo((g.x1 + g.x2) * 0.5, wy + bend + 5, g.x2, wy + 5); ctx.stroke();
+          // Outer insulated jacket
+          ctx.strokeStyle = wire.color.dark; ctx.lineWidth = 11;
           ctx.beginPath(); ctx.moveTo(g.x1, wy); ctx.quadraticCurveTo((g.x1 + g.x2) * 0.5, wy + bend, g.x2, wy); ctx.stroke();
-          ctx.strokeStyle = wire.color.hex; ctx.lineWidth = 5.2;
+          // Core rubber color
+          ctx.strokeStyle = wire.color.hex; ctx.lineWidth = 7.8;
           ctx.beginPath(); ctx.moveTo(g.x1, wy); ctx.quadraticCurveTo((g.x1 + g.x2) * 0.5, wy + bend, g.x2, wy); ctx.stroke();
-          ctx.strokeStyle = wire.color.hi; ctx.lineWidth = 1.4;
-          ctx.beginPath(); ctx.moveTo(g.x1 + 4, wy - 1.3); ctx.quadraticCurveTo((g.x1 + g.x2) * 0.5, wy + bend - 1.3, g.x2 - 4, wy - 1.3); ctx.stroke();
+          // Top specular sheen
+          ctx.strokeStyle = wire.color.hi; ctx.lineWidth = 2.1;
+          ctx.beginPath(); ctx.moveTo(g.x1 + 6, wy - 2); ctx.quadraticCurveTo((g.x1 + g.x2) * 0.5, wy + bend - 2, g.x2 - 6, wy - 2); ctx.stroke();
 
-          const mx = (g.x1 + g.x2) * 0.5;
-          ctx.fillStyle = "#0b0f13"; ctx.strokeStyle = hinted ? "#38bdf8" : (wire.marked ? "#fbbf24" : (hov ? "#fff" : "rgba(255,255,255,0.34)")); ctx.lineWidth = hinted ? 2 : 1.2;
-          ctx.beginPath(); ctx.roundRect(mx - 23, wy - 9, 46, 18, 4); ctx.fill(); ctx.stroke();
-          ctx.font = "900 11.5px ui-monospace, Menlo, monospace"; ctx.fillStyle = "#ffffff"; ctx.textAlign = "center";
-          ctx.fillText(`${wire.volts}V`, mx, wy + 4);
+          // Chunky heat-shrink voltage sleeve tag
+          const mx = (g.x1 + g.x2) * 0.5, my = wy + bend * 0.5;
+          ctx.fillStyle = "rgba(0,0,0,0.65)";
+          ctx.beginPath(); ctx.roundRect(mx - 32, my - 11, 64, 26, 5); ctx.fill();
+          ctx.fillStyle = "#0b1016";
+          ctx.strokeStyle = hinted ? "#38bdf8" : (wire.marked ? "#fbbf24" : (hov ? "#ffffff" : "rgba(255,255,255,0.42)"));
+          ctx.lineWidth = hinted || hov ? 2.2 : 1.5;
+          ctx.beginPath(); ctx.roundRect(mx - 32, my - 13, 64, 26, 5); ctx.fill(); ctx.stroke();
+          ctx.font = "900 15px ui-monospace, Menlo, monospace"; ctx.fillStyle = "#ffffff"; ctx.textAlign = "center";
+          ctx.fillText(`${wire.volts}V`, mx, my + 5.5);
         } else {
-          const mid = (g.x1 + g.x2) * 0.5, gap = 22 + wire.recoil * 10;
-          ctx.strokeStyle = wire.color.hex; ctx.lineWidth = 5.2; ctx.lineCap = "round";
-          ctx.beginPath(); ctx.moveTo(g.x1, wy); ctx.lineTo(mid - gap, wy - 4); ctx.stroke();
-          ctx.beginPath(); ctx.moveTo(g.x2, wy); ctx.lineTo(mid + gap, wy + 5); ctx.stroke();
-          ctx.fillStyle = "#f59e0b";
-          ctx.beginPath(); ctx.arc(mid - gap, wy - 4, 2.8, 0, Math.PI * 2); ctx.fill();
-          ctx.beginPath(); ctx.arc(mid + gap, wy + 5, 2.8, 0, Math.PI * 2); ctx.fill();
+          const mid = (g.x1 + g.x2) * 0.5, gap = 28 + wire.recoil * 14;
+          ctx.strokeStyle = wire.color.hex; ctx.lineWidth = 7.5; ctx.lineCap = "round";
+          ctx.beginPath(); ctx.moveTo(g.x1, wy); ctx.lineTo(mid - gap, wy - 7); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(g.x2, wy); ctx.lineTo(mid + gap, wy + 8); ctx.stroke();
+          ctx.fillStyle = "#fbbf24";
+          ctx.beginPath(); ctx.arc(mid - gap, wy - 7, 4, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(mid + gap, wy + 8, 4, 0, Math.PI * 2); ctx.fill();
         }
       });
       ctx.restore();
@@ -2514,25 +2765,30 @@
 
     function drawGridlockModule(mod, t) {
       drawModuleFrame(mod, t);
-      const { gx, gy, size, gridW } = getGridlockLayout(mod);
+      const { gx, gy, size, gridW, gridH } = getGridlockLayout(mod);
       const hintIdx = isHintMod(mod) ? G.activeHint.data : -1;
       ctx.save();
 
+      // Recessed dark PCB mounting board behind the 3x3 grid
+      ctx.fillStyle = "#070b0f";
+      ctx.strokeStyle = "rgba(148,163,184,0.22)"; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.roundRect(gx - 8, gy - 8, gridW + 16, gridH + 16, 8); ctx.fill(); ctx.stroke();
+
       const inY = gy + (mod.inRow + 0.5) * size;
       ctx.strokeStyle = mod.solved ? "#4ade80" : "#fbbf24";
-      ctx.shadowColor = ctx.strokeStyle; ctx.shadowBlur = 8; ctx.lineWidth = Math.max(4, size * 0.14); ctx.lineCap = "round";
-      ctx.beginPath(); ctx.moveTo(gx - 8, inY); ctx.lineTo(gx + 3, inY); ctx.stroke(); ctx.shadowBlur = 0;
-      ctx.fillStyle = "#fef08a"; ctx.font = "900 12px ui-monospace, Menlo, monospace"; ctx.textAlign = "right";
-      ctx.fillText("IN", gx - 11, inY + 4.5);
+      ctx.shadowColor = ctx.strokeStyle; ctx.shadowBlur = 10; ctx.lineWidth = Math.max(6, size * 0.14); ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(gx - 12, inY); ctx.lineTo(gx + 4, inY); ctx.stroke(); ctx.shadowBlur = 0;
+      ctx.fillStyle = "#fef08a"; ctx.font = "900 14.5px ui-monospace, Menlo, monospace"; ctx.textAlign = "right";
+      ctx.fillText("IN", gx - 16, inY + 5);
 
       const outY = gy + (mod.outRow + 0.5) * size;
       const outCol = mod.solved || (mod.outLit && !mod.shortHit) ? "#4ade80" : "#475569";
       ctx.strokeStyle = outCol;
-      if (mod.solved || (mod.outLit && !mod.shortHit)) { ctx.shadowColor = "#4ade80"; ctx.shadowBlur = 8; }
-      ctx.lineWidth = Math.max(4, size * 0.14);
-      ctx.beginPath(); ctx.moveTo(gx + gridW - 3, outY); ctx.lineTo(gx + gridW + 8, outY); ctx.stroke(); ctx.shadowBlur = 0;
+      if (mod.solved || (mod.outLit && !mod.shortHit)) { ctx.shadowColor = "#4ade80"; ctx.shadowBlur = 10; }
+      ctx.lineWidth = Math.max(6, size * 0.14);
+      ctx.beginPath(); ctx.moveTo(gx + gridW - 4, outY); ctx.lineTo(gx + gridW + 12, outY); ctx.stroke(); ctx.shadowBlur = 0;
       ctx.fillStyle = mod.solved || (mod.outLit && !mod.shortHit) ? "#4ade80" : "#cbd5e1"; ctx.textAlign = "left";
-      ctx.fillText("OUT", gx + gridW + 11, outY + 4.5);
+      ctx.fillText("OUT", gx + gridW + 16, outY + 5);
 
       for (let r = 0; r < 3; r++) {
         for (let c = 0; c < 3; c++) {
@@ -2544,31 +2800,40 @@
           const hinted = idx === hintIdx;
 
           if (isBlock) {
-            ctx.fillStyle = "#0b0f14";
-            ctx.strokeStyle = "#1f2933";
-            ctx.lineWidth = 1;
-            ctx.beginPath(); ctx.roundRect(tx + 3, ty + 3, size - 6, size - 6, 4); ctx.fill(); ctx.stroke();
-            const cx = tx + size * 0.5, cy = ty + size * 0.5;
-            ctx.fillStyle = "#161d24"; ctx.strokeStyle = "#2b3642"; ctx.lineWidth = 1;
-            ctx.beginPath(); ctx.roundRect(cx - size * 0.24, cy - size * 0.24, size * 0.48, size * 0.48, 2); ctx.fill(); ctx.stroke();
-            ctx.fillStyle = "#475569"; ctx.font = "800 8.5px ui-monospace, Menlo, monospace"; ctx.textAlign = "center";
-            ctx.fillText("IC", cx, cy + 3);
+            ctx.fillStyle = "#0c1117"; ctx.strokeStyle = "#1e293b"; ctx.lineWidth = 1.2;
+            ctx.beginPath(); ctx.roundRect(tx + 4, ty + 4, size - 8, size - 8, 6); ctx.fill(); ctx.stroke();
+            const cx = tx + size * 0.5, cy = ty + size * 0.5, chip = size * 0.48;
+            // Silver IC pins
+            ctx.strokeStyle = "#64748b"; ctx.lineWidth = 2;
+            for (let p = -1; p <= 1; p++) {
+              const off = p * (chip * 0.34);
+              ctx.beginPath();
+              ctx.moveTo(cx - chip * 0.68, cy + off); ctx.lineTo(cx + chip * 0.68, cy + off);
+              ctx.moveTo(cx + off, cy - chip * 0.68); ctx.lineTo(cx + off, cy + chip * 0.68);
+              ctx.stroke();
+            }
+            ctx.fillStyle = "#18202a"; ctx.strokeStyle = "#334155"; ctx.lineWidth = 1.4;
+            ctx.beginPath(); ctx.roundRect(cx - chip * 0.5, cy - chip * 0.5, chip, chip, 3); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = "#64748b"; ctx.font = "900 11px ui-monospace, Menlo, monospace"; ctx.textAlign = "center";
+            ctx.fillText("IC", cx, cy + 4);
             continue;
           }
 
-          ctx.fillStyle = isShort ? "#261013" : (hov ? "#1a2531" : "#111820");
-          ctx.strokeStyle = hinted ? "#38bdf8" : (isShort ? (tile.lit ? "#ff5252" : "#7f1d1d") : (hov ? "#fde68a" : (tile.lit ? "rgba(251, 191, 36, 0.55)" : "#26313d")));
-          ctx.lineWidth = hinted || hov ? 2 : (isShort ? 1.8 : 1.2);
-          ctx.beginPath(); ctx.roundRect(tx + 2, ty + 2, size - 4, size - 4, 4); ctx.fill(); ctx.stroke();
+          drawTactileKey(tx + 3, ty + 3, size - 6, size - 10, {
+            topCol: isShort ? "#321318" : (hov ? "#253344" : "#1b2430"),
+            botCol: isShort ? "#1b0a0d" : "#111720",
+            rimCol: hinted ? "#38bdf8" : (isShort ? (tile.lit ? "#ff5252" : "#991b1b") : (hov ? "#fde68a" : (tile.lit ? "rgba(251,191,36,0.68)" : "#334155"))),
+            depth: 4, radius: 6
+          });
 
-          const cx = tx + size * 0.5, cy = ty + size * 0.5, half = size * 0.5 - 2;
+          const cx = tx + size * 0.5, cy = ty + size * 0.5 - 2, half = size * 0.5 - 4;
           const isPathGreen = tile.lit && (mod.solved || (mod.outLit && !mod.shortHit));
-          const col = isPathGreen ? "#4ade80" : (isShort && tile.lit ? "#ff5252" : (tile.lit ? "#fbbf24" : "#3b4754"));
+          const col = isPathGreen ? "#4ade80" : (isShort && tile.lit ? "#ff5252" : (tile.lit ? "#fbbf24" : "#475569"));
           ctx.save();
           ctx.translate(cx, cy);
           ctx.rotate((tile.visualDeg * Math.PI) / 180);
-          ctx.strokeStyle = col; ctx.lineWidth = Math.max(4, size * 0.14); ctx.lineCap = "round";
-          if (tile.lit) { ctx.shadowColor = col; ctx.shadowBlur = 8; }
+          ctx.strokeStyle = col; ctx.lineWidth = Math.max(6, size * 0.14); ctx.lineCap = "round";
+          if (tile.lit) { ctx.shadowColor = col; ctx.shadowBlur = 10; }
           ctx.beginPath();
           (BASE_PORTS[tile.kind] || []).forEach((d) => {
             const ex = d === 1 ? half : d === 3 ? -half : 0;
@@ -2579,10 +2844,10 @@
           ctx.restore();
 
           if (isShort) {
-            ctx.fillStyle = "#ff6b6b"; ctx.font = "900 11.5px ui-monospace, Menlo, monospace"; ctx.textAlign = "center";
-            ctx.fillText("X", cx, cy + 4);
+            ctx.fillStyle = "#ff6b6b"; ctx.font = "900 15px ui-monospace, Menlo, monospace"; ctx.textAlign = "center";
+            ctx.fillText("X", cx, cy + 5);
           } else {
-            ctx.fillStyle = col; ctx.beginPath(); ctx.arc(cx, cy, Math.max(3, size * 0.09), 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = col; ctx.beginPath(); ctx.arc(cx, cy, Math.max(5, size * 0.095), 0, Math.PI * 2); ctx.fill();
           }
         }
       }
@@ -2594,8 +2859,12 @@
       const { lcdX, lcdY, lcdW, lcdH, keys } = getKeypadLayout(mod);
       const hintDigit = isHintMod(mod) ? G.activeHint.data : -1;
       ctx.save();
-      ctx.fillStyle = "#07130d"; ctx.strokeStyle = mod.solved ? "#22c55e" : "#475569"; ctx.lineWidth = 1.6;
-      ctx.beginPath(); ctx.roundRect(lcdX, lcdY, lcdW, lcdH, 4); ctx.fill(); ctx.stroke();
+
+      // Deep recessed green-phosphor glass LCD window
+      ctx.fillStyle = "#05120b"; ctx.strokeStyle = mod.solved ? "#4ade80" : "#475569"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.roundRect(lcdX, lcdY, lcdW, lcdH, 6); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "rgba(255,255,255,0.045)";
+      ctx.beginPath(); ctx.roundRect(lcdX + 2, lcdY + 2, lcdW - 4, lcdH * 0.42, [4, 4, 0, 0]); ctx.fill();
 
       const n = mod.displays.length, stepW = lcdW / n, isExpr = mod.displays[0].length > 1;
       mod.displays.forEach((txt, idx) => {
@@ -2604,72 +2873,93 @@
         const isNext = enterIdx === mod.entered.length && !mod.solved;
         ctx.fillStyle = entered ? "#4ade80" : (isNext ? "#fef08a" : "rgba(203, 213, 225, 0.72)");
         ctx.textAlign = "center";
+        if (entered || isNext) { ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 8; }
         drawFitText(
           ctx, entered ? String(mod.entered[enterIdx]) : txt,
-          lcdX + stepW * (idx + 0.5), lcdY + lcdH * 0.72,
-          stepW - 6, isExpr ? 14 : 17, 10.5, 900
+          lcdX + stepW * (idx + 0.5), lcdY + lcdH * 0.71,
+          stepW - 8, isExpr ? 20 : 26, 13, 900
         );
+        ctx.shadowBlur = 0;
       });
 
       keys.forEach((k) => {
         const flashing = mod.pressFlash > 0.05 && mod.lastPressDigit === k.digit;
         const hov = G.hover.mod === mod && G.hover.kind === "key" && G.hover.idx === k.digit;
         const hinted = k.digit === hintDigit;
-        ctx.fillStyle = flashing ? "#334155" : (hov ? "#25303d" : "#1a222b");
-        ctx.strokeStyle = hinted ? "#38bdf8" : (flashing || hov ? "#fbbf24" : "#3b4754");
-        ctx.lineWidth = hinted ? 2.2 : 1.2;
-        ctx.beginPath(); ctx.roundRect(k.x, k.y, k.w, k.h, 4); ctx.fill(); ctx.stroke();
-        ctx.font = `900 ${Math.round(Math.min(16, k.h * 0.58))}px ui-monospace, Menlo, monospace`;
+        const dy = drawTactileKey(k.x, k.y, k.w, k.h - 5, {
+          topCol: flashing ? "#3b495c" : (hov ? "#313e4e" : "#252f3b"),
+          botCol: flashing ? "#242e3b" : "#151b23",
+          rimCol: hinted ? "#38bdf8" : (flashing || hov ? "#fbbf24" : "#475569"),
+          depth: 5, radius: 7, pressed: flashing, glow: hinted ? "#38bdf8" : ""
+        });
+        ctx.font = `900 ${Math.round(Math.min(26, k.h * 0.48))}px ui-monospace, Menlo, monospace`;
         ctx.fillStyle = mod.solved ? "#4ade80" : (hinted ? "#7dd3fc" : "#f8fafc"); ctx.textAlign = "center";
-        ctx.fillText(String(k.digit), k.x + k.w * 0.5, k.y + k.h * 0.68);
+        ctx.fillText(String(k.digit), k.x + k.w * 0.5, k.y + dy + (k.h - 5) * 0.64);
       });
       ctx.restore();
     }
 
     function drawSwitchModule(mod, t) {
       drawModuleFrame(mod, t);
-      const { x, w } = mod.rect;
-      const { bannerY, bannerH, switches, btnRect } = getSwitchLayout(mod);
+      const { switches, btnRect } = getSwitchLayout(mod);
       const hintVal = isHintMod(mod) ? G.activeHint.data : -1;
       ctx.save();
-
-      ctx.fillStyle = mod.solved ? "rgba(34,197,94,0.18)" : "rgba(245,158,11,0.22)";
-      ctx.strokeStyle = mod.solved ? "rgba(74,222,128,0.68)" : "rgba(251,191,36,0.82)";
-      ctx.lineWidth = 1.4; ctx.beginPath(); ctx.roundRect(x + 9, bannerY, w - 18, bannerH, 4); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = mod.solved ? "#86efac" : "#fef08a"; ctx.textAlign = "center";
-      drawFitText(ctx, mod.solved ? `LOCKED (${mod.target})` : mod.prompt, x + w * 0.5, bannerY + 18.5, w - 28, 15, 11, 900);
 
       switches.forEach((sr, i) => {
         const isUp = mod.states[i];
         const hov = G.hover.mod === mod && G.hover.kind === "switch" && G.hover.idx === i;
         const shouldUp = hintVal >= 0 && ((hintVal & sr.bit) !== 0);
         const hintNeed = hintVal >= 0 && (shouldUp !== isUp);
-        ctx.fillStyle = hov ? "#222c38" : "#182028";
-        ctx.strokeStyle = hintNeed ? "#38bdf8" : (isUp ? "#fbbf24" : (hov ? "#cbd5e1" : "rgba(148,163,184,0.28)"));
-        ctx.lineWidth = hintNeed || isUp ? 2 : 1.1;
-        ctx.beginPath(); ctx.roundRect(sr.x, sr.y, sr.w, sr.h, 4); ctx.fill(); ctx.stroke();
 
-        const cx = sr.x + sr.w * 0.5, cy = sr.y + sr.h * 0.54;
-        ctx.fillStyle = isUp ? (mod.solved ? "#22c55e" : "#fbbf24") : "#1e293b";
-        ctx.beginPath(); ctx.arc(cx, sr.y + 10, 3.6, 0, Math.PI * 2); ctx.fill();
+        // Recessed heavy-duty toggle housing
+        const sg = ctx.createLinearGradient(sr.x, sr.y, sr.x, sr.y + sr.h);
+        sg.addColorStop(0, hov ? "#24303e" : "#1b232d"); sg.addColorStop(1, "#0f151c");
+        ctx.fillStyle = sg;
+        ctx.strokeStyle = hintNeed ? "#38bdf8" : (isUp ? "#fbbf24" : (hov ? "#cbd5e1" : "#334155"));
+        ctx.lineWidth = hintNeed || isUp ? 2.2 : 1.4;
+        ctx.beginPath(); ctx.roundRect(sr.x, sr.y, sr.w, sr.h, 8); ctx.fill(); ctx.stroke();
 
-        ctx.fillStyle = "#090c10"; ctx.beginPath(); ctx.roundRect(cx - 6, cy - 13, 12, 26, 6); ctx.fill();
-        const tipY = isUp ? cy - 15 : cy + 14;
-        ctx.strokeStyle = "#cbd5e1"; ctx.lineWidth = 5.5; ctx.lineCap = "round";
+        const cx = sr.x + sr.w * 0.5, cy = sr.y + sr.h * 0.56;
+        drawDomeLED(cx, sr.y + 18, 5.2, mod.solved ? "#22c55e" : "#fbbf24", isUp);
+
+        // Machined hex mounting collar + dark slot
+        ctx.fillStyle = "#080b0f"; ctx.beginPath(); ctx.roundRect(cx - 10, cy - 26, 20, 52, 10); ctx.fill();
+        ctx.strokeStyle = "#334155"; ctx.lineWidth = 1.4; ctx.stroke();
+
+        // Chrome hex nut base
+        ctx.fillStyle = "#475569"; ctx.beginPath(); ctx.arc(cx, cy, 10, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "#94a3b8"; ctx.lineWidth = 1.2; ctx.stroke();
+
+        // Physical metallic bat-handle lever + cast shadow
+        const tipY = isUp ? cy - Math.min(34, sr.h * 0.24) : cy + Math.min(34, sr.h * 0.24);
+        ctx.strokeStyle = "rgba(0,0,0,0.65)"; ctx.lineWidth = 10; ctx.lineCap = "round";
+        ctx.beginPath(); ctx.moveTo(cx + 3, cy + 4); ctx.lineTo(cx + 3, tipY + 4); ctx.stroke();
+
+        const lg = ctx.createLinearGradient(cx - 5, cy, cx + 5, tipY);
+        lg.addColorStop(0, "#e2e8f0"); lg.addColorStop(1, "#64748b");
+        ctx.strokeStyle = lg; ctx.lineWidth = 8.5;
         ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx, tipY); ctx.stroke();
-        ctx.fillStyle = isUp ? "#fde68a" : "#94a3b8"; ctx.beginPath(); ctx.arc(cx, tipY, 4.4, 0, Math.PI * 2); ctx.fill();
 
-        ctx.font = "900 12.5px ui-monospace, Menlo, monospace";
+        const capG = ctx.createRadialGradient(cx - 2, tipY - 2, 1, cx, tipY, 8);
+        capG.addColorStop(0, isUp ? "#fef9c3" : "#f1f5f9");
+        capG.addColorStop(1, isUp ? "#d97706" : "#64748b");
+        ctx.fillStyle = capG; ctx.beginPath(); ctx.arc(cx, tipY, 7.5, 0, Math.PI * 2); ctx.fill();
+
+        // Huge engraved bit weight
+        ctx.font = "900 18px ui-monospace, Menlo, monospace";
         ctx.fillStyle = isUp ? "#fef08a" : "#94a3b8"; ctx.textAlign = "center";
-        ctx.fillText(String(sr.bit), cx, sr.y + sr.h + 14);
+        ctx.fillText(String(sr.bit), cx, sr.y + sr.h + 23);
       });
 
       const hovCommit = G.hover.mod === mod && G.hover.kind === "commit";
-      ctx.fillStyle = mod.solved ? "#15803d" : (hovCommit ? "#d97706" : "#b45309");
-      ctx.strokeStyle = mod.solved ? "#86efac" : "#fde68a"; ctx.lineWidth = hovCommit ? 2 : 1.3;
-      ctx.beginPath(); ctx.roundRect(btnRect.x, btnRect.y, btnRect.w, btnRect.h, 4); ctx.fill(); ctx.stroke();
-      ctx.font = "900 12.5px ui-monospace, Menlo, monospace"; ctx.fillStyle = "#fff8eb"; ctx.textAlign = "center";
-      ctx.fillText(mod.solved ? "VERIFIED ✓" : "SET VALUE", btnRect.x + btnRect.w * 0.5, btnRect.y + btnRect.h * 0.67);
+      const dy = drawTactileKey(btnRect.x, btnRect.y, btnRect.w, btnRect.h - 5, {
+        topCol: mod.solved ? "#22c55e" : (hovCommit ? "#f59e0b" : "#d97706"),
+        botCol: mod.solved ? "#15803d" : "#92400e",
+        rimCol: mod.solved ? "#86efac" : "#fde68a",
+        depth: 5, radius: 7
+      });
+      ctx.font = "900 16px ui-monospace, Menlo, monospace"; ctx.fillStyle = "#fff8eb"; ctx.textAlign = "center";
+      ctx.fillText(mod.solved ? "VERIFIED ✓" : "SET VALUE", btnRect.x + btnRect.w * 0.5, btnRect.y + dy + (btnRect.h - 5) * 0.65);
       ctx.restore();
     }
 
@@ -2677,22 +2967,27 @@
       drawModuleFrame(mod, t);
       const { crtX, crtY, crtW, crtH, rad, labelY, dials } = getDialLayout(mod);
       ctx.save();
-      ctx.fillStyle = "#04140d"; ctx.strokeStyle = "#334155"; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.roundRect(crtX, crtY, crtW, crtH, 5); ctx.fill(); ctx.stroke();
+
+      // Deep curved-glass CRT bezel
+      ctx.fillStyle = "#03100a"; ctx.strokeStyle = "#475569"; ctx.lineWidth = 2.6;
+      ctx.beginPath(); ctx.roundRect(crtX, crtY, crtW, crtH, 9); ctx.fill(); ctx.stroke();
 
       ctx.save();
-      ctx.beginPath(); ctx.roundRect(crtX + 2, crtY + 2, crtW - 4, crtH - 4, 4); ctx.clip();
-      ctx.strokeStyle = "rgba(34, 197, 94, 0.14)"; ctx.lineWidth = 1;
-      for (let gx = crtX + 20; gx < crtX + crtW; gx += 22) { ctx.beginPath(); ctx.moveTo(gx, crtY); ctx.lineTo(gx, crtY + crtH); ctx.stroke(); }
+      ctx.beginPath(); ctx.roundRect(crtX + 2, crtY + 2, crtW - 4, crtH - 4, 7); ctx.clip();
+      // Phosphor graticule grid
+      ctx.strokeStyle = "rgba(34, 197, 94, 0.16)"; ctx.lineWidth = 1;
+      for (let gx = crtX + 24; gx < crtX + crtW; gx += 26) { ctx.beginPath(); ctx.moveTo(gx, crtY); ctx.lineTo(gx, crtY + crtH); ctx.stroke(); }
+      for (let gy = crtY + 22; gy < crtY + crtH; gy += 22) { ctx.beginPath(); ctx.moveTo(crtX, gy); ctx.lineTo(crtX + crtW, gy); ctx.stroke(); }
+      ctx.strokeStyle = "rgba(34, 197, 94, 0.34)";
       ctx.beginPath(); ctx.moveTo(crtX, crtY + crtH * 0.5); ctx.lineTo(crtX + crtW, crtY + crtH * 0.5); ctx.stroke();
 
       const midY = crtY + crtH * 0.5;
       const tCycles = 1.5 + mod.target * 2.5, pCycles = 1.5 + mod.value * 2.5;
-      const tAmp = crtH * 0.42 * mod.targetAmp, pAmp = crtH * 0.42 * mod.amp;
+      const tAmp = crtH * 0.41 * mod.targetAmp, pAmp = crtH * 0.41 * mod.amp;
       const syncPct = mod.solved ? 100 : getOscMatchPct(mod);
       const aligned = isOscAligned(mod);
 
-      ctx.strokeStyle = "rgba(245, 158, 11, 0.72)"; ctx.lineWidth = 2; ctx.setLineDash([5, 4]);
+      ctx.strokeStyle = "rgba(251, 191, 36, 0.82)"; ctx.lineWidth = 2.6; ctx.setLineDash([7, 5]);
       ctx.beginPath();
       for (let i = 0; i <= crtW; i += 3) {
         const px = crtX + i, py = midY + Math.sin((i / crtW) * Math.PI * 2 * tCycles + t * 2.8) * tAmp;
@@ -2701,7 +2996,7 @@
       ctx.stroke(); ctx.setLineDash([]);
 
       const waveCol = mod.solved || aligned ? "#4ade80" : "#38bdf8";
-      ctx.strokeStyle = waveCol; ctx.shadowColor = waveCol; ctx.shadowBlur = 10; ctx.lineWidth = 2.5;
+      ctx.strokeStyle = waveCol; ctx.shadowColor = waveCol; ctx.shadowBlur = 12; ctx.lineWidth = 3.2;
       ctx.beginPath();
       for (let i = 0; i <= crtW; i += 3) {
         const px = crtX + i, py = midY + Math.sin((i / crtW) * Math.PI * 2 * pCycles + t * 2.8) * pAmp;
@@ -2709,41 +3004,68 @@
       }
       ctx.stroke(); ctx.shadowBlur = 0;
 
-      // Live SYNC % telemetry badge inside CRT corner
+      // Subtle glass glare & scanlines
+      ctx.fillStyle = "rgba(255,255,255,0.04)";
+      ctx.beginPath(); ctx.roundRect(crtX + 4, crtY + 4, crtW - 8, crtH * 0.35, 5); ctx.fill();
+
+      // Live SYNC % telemetry pill inside CRT corner
       const syncTxt = mod.solved ? "LOCKED 100%" : `SYNC ${syncPct}%`;
-      ctx.font = "900 11.5px ui-monospace, Menlo, monospace";
-      const sw = ctx.measureText(syncTxt).width + 10;
-      ctx.fillStyle = "rgba(4, 18, 12, 0.86)";
-      ctx.beginPath(); ctx.roundRect(crtX + crtW - sw - 4, crtY + 3, sw, 16, 3); ctx.fill();
+      ctx.font = "900 13.5px ui-monospace, Menlo, monospace";
+      const sw = ctx.measureText(syncTxt).width + 14;
+      ctx.fillStyle = "rgba(3, 16, 10, 0.88)";
+      ctx.strokeStyle = mod.solved || aligned ? "#4ade80" : "rgba(56, 189, 248, 0.45)"; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.roundRect(crtX + crtW - sw - 8, crtY + 7, sw, 22, 4); ctx.fill(); ctx.stroke();
       ctx.fillStyle = mod.solved || aligned ? "#4ade80" : "#e0f2fe";
       ctx.textAlign = "right";
-      ctx.fillText(syncTxt, crtX + crtW - 9, crtY + 14.5);
+      ctx.fillText(syncTxt, crtX + crtW - 15, crtY + 22);
       ctx.restore();
 
+      // Huge machined knurled brass rotary knobs!
       dials.forEach((d, idx) => {
         const ang = idx === 0 ? mod.angleF : mod.angleA;
         const okThis = idx === 0 ? Math.abs(mod.value - mod.target) <= mod.tolFreq : Math.abs(mod.amp - mod.targetAmp) <= mod.tolAmp;
-        const ringR = rad + 5;
-        ctx.strokeStyle = "rgba(148, 163, 184, 0.22)"; ctx.lineWidth = 4;
+        const ringR = rad + 8;
+
+        // Outer lock progress ring
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.22)"; ctx.lineWidth = 5.5;
         ctx.beginPath(); ctx.arc(d.cx, d.cy, ringR, 0, Math.PI * 2); ctx.stroke();
         if (mod.lockProg > 0.01 || mod.solved) {
-          ctx.strokeStyle = "#22c55e"; ctx.lineWidth = 4;
+          ctx.strokeStyle = "#4ade80"; ctx.lineWidth = 5.5;
           ctx.beginPath(); ctx.arc(d.cx, d.cy, ringR, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (mod.solved ? 1 : mod.lockProg)); ctx.stroke();
         }
-        const dg = ctx.createRadialGradient(d.cx - rad * 0.3, d.cy - rad * 0.3, 2, d.cx, d.cy, rad);
-        dg.addColorStop(0, "#d6b06b"); dg.addColorStop(0.65, "#87652c"); dg.addColorStop(1, "#3d2c12");
-        ctx.fillStyle = dg; ctx.beginPath(); ctx.arc(d.cx, d.cy, rad, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = okThis || mod.solved ? "#4ade80" : "#fde68a"; ctx.lineWidth = 1.4; ctx.stroke();
 
-        ctx.fillStyle = "#181d22"; ctx.beginPath(); ctx.arc(d.cx, d.cy, rad * 0.6, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = okThis || mod.solved ? "#4ade80" : "#fde68a"; ctx.lineWidth = 2.6; ctx.lineCap = "round";
+        // Cast drop shadow under heavy knob
+        ctx.fillStyle = "rgba(0,0,0,0.7)";
+        ctx.beginPath(); ctx.arc(d.cx, d.cy + 6, rad + 1, 0, Math.PI * 2); ctx.fill();
+
+        // Knurled outer grip ridges
+        ctx.strokeStyle = okThis || mod.solved ? "#4ade80" : "#9a7432"; ctx.lineWidth = 2.4;
+        for (let k = 0; k < 24; k++) {
+          const ka = ang + (k / 24) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.moveTo(d.cx + Math.cos(ka) * (rad - 3), d.cy + Math.sin(ka) * (rad - 3));
+          ctx.lineTo(d.cx + Math.cos(ka) * (rad + 2), d.cy + Math.sin(ka) * (rad + 2));
+          ctx.stroke();
+        }
+
+        const dg = ctx.createRadialGradient(d.cx - rad * 0.3, d.cy - rad * 0.3, 3, d.cx, d.cy, rad);
+        dg.addColorStop(0, "#e7c37c"); dg.addColorStop(0.6, "#8e6b2f"); dg.addColorStop(1, "#3a2910");
+        ctx.fillStyle = dg; ctx.beginPath(); ctx.arc(d.cx, d.cy, rad, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = okThis || mod.solved ? "#4ade80" : "#fde68a"; ctx.lineWidth = 1.8; ctx.stroke();
+
+        // Machined dark recessed top cap
+        ctx.fillStyle = "#161c22"; ctx.beginPath(); ctx.arc(d.cx, d.cy, rad * 0.64, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "rgba(255,255,255,0.14)"; ctx.lineWidth = 1.2; ctx.stroke();
+
+        // Pointer notch
+        ctx.strokeStyle = okThis || mod.solved ? "#4ade80" : "#fef08a"; ctx.lineWidth = 4; ctx.lineCap = "round";
         ctx.beginPath();
-        ctx.moveTo(d.cx + Math.cos(ang) * (rad * 0.14), d.cy + Math.sin(ang) * (rad * 0.14));
-        ctx.lineTo(d.cx + Math.cos(ang) * (rad * 0.82), d.cy + Math.sin(ang) * (rad * 0.82));
+        ctx.moveTo(d.cx + Math.cos(ang) * (rad * 0.16), d.cy + Math.sin(ang) * (rad * 0.16));
+        ctx.lineTo(d.cx + Math.cos(ang) * (rad * 0.84), d.cy + Math.sin(ang) * (rad * 0.84));
         ctx.stroke();
 
-        ctx.font = "900 11.5px ui-monospace, Menlo, monospace";
-        ctx.fillStyle = okThis ? "#4ade80" : "#cbd5e1"; ctx.textAlign = "center";
+        ctx.font = "900 14.5px ui-monospace, Menlo, monospace";
+        ctx.fillStyle = okThis || mod.solved ? "#4ade80" : "#e2e8f0"; ctx.textAlign = "center";
         ctx.fillText(d.label, d.cx, labelY);
       });
       ctx.restore();
@@ -2754,17 +3076,34 @@
       const { leftJacks, rightJacks, rad } = getPatchbayLayout(mod);
       const cableColors = ["#f59e0b", "#38bdf8", "#4ade80", "#f472b6"];
       const hintPair = isHintMod(mod) ? G.activeHint.data : null;
-      const lblPx = mod.rect.w < 200 ? 14.5 : 16.5;
       ctx.save();
 
-      // Hint dashed guide line
       if (hintPair && mod.plugged[hintPair.li] === -1) {
         const lj = leftJacks[hintPair.li], rj = rightJacks[hintPair.ri];
         ctx.strokeStyle = `rgba(56, 189, 248, ${0.55 + 0.35 * Math.sin(t * 10)})`;
-        ctx.lineWidth = 2.5; ctx.setLineDash([6, 5]);
+        ctx.lineWidth = 3.5; ctx.setLineDash([8, 6]);
         ctx.beginPath(); ctx.moveTo(lj.x, lj.y); ctx.lineTo(rj.x, rj.y); ctx.stroke();
         ctx.setLineDash([]);
       }
+
+      const drawJack = (jx, jy, plugged, sel, hov) => {
+        // Cast shadow + outer chrome hex nut
+        ctx.fillStyle = "rgba(0,0,0,0.68)";
+        ctx.beginPath(); ctx.arc(jx, jy + 3, rad + 4, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = sel ? "#4d3c14" : (hov ? "#364455" : "#28323e");
+        ctx.strokeStyle = plugged ? "#4ade80" : (sel ? "#fde047" : (hov ? "#fbbf24" : "#64748b"));
+        ctx.lineWidth = sel || hov ? 3 : 2.2;
+        ctx.beginPath();
+        for (let k = 0; k < 6; k++) {
+          const a = (k * Math.PI) / 3 - Math.PI / 6;
+          const px = jx + Math.cos(a) * (rad + 3), py = jy + Math.sin(a) * (rad + 3);
+          if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        // Metallic sleeve ring & dark 1/4" socket
+        ctx.fillStyle = "#161d24"; ctx.beginPath(); ctx.arc(jx, jy, rad * 0.78, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#040608"; ctx.beginPath(); ctx.arc(jx, jy, rad * 0.5, 0, Math.PI * 2); ctx.fill();
+      };
 
       for (let i = 0; i < mod.count; i++) {
         const lj = leftJacks[i], rj = rightJacks[i];
@@ -2774,31 +3113,26 @@
         const hovL = G.hover.mod === mod && G.hover.kind === "patchL" && G.hover.idx === i;
         const hovR = G.hover.mod === mod && G.hover.kind === "patchR" && G.hover.idx === i;
 
-        ctx.fillStyle = selL ? "#3b2f10" : (hovL ? "#2a3646" : "#1f2937");
-        ctx.strokeStyle = isPluggedL ? "#4ade80" : (selL ? "#fde047" : (hovL ? "#fbbf24" : "#64748b"));
-        ctx.lineWidth = selL || hovL ? 2.6 : 2;
-        ctx.beginPath(); ctx.arc(lj.x, lj.y, rad, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = "#06080a"; ctx.beginPath(); ctx.arc(lj.x, lj.y, rad * 0.48, 0, Math.PI * 2); ctx.fill();
-        ctx.font = `900 ${lblPx}px ui-monospace, Menlo, monospace`; ctx.fillStyle = mod.leftLabels[i].col; ctx.textAlign = "right";
-        ctx.fillText(mod.leftLabels[i].txt, lj.x - rad - 7, lj.y + 5.5);
+        drawJack(lj.x, lj.y, isPluggedL, selL, hovL);
+        ctx.font = "900 24px ui-monospace, Menlo, monospace"; ctx.fillStyle = mod.leftLabels[i].col; ctx.textAlign = "right";
+        ctx.fillText(mod.leftLabels[i].txt, lj.x - rad - 14, lj.y + 8.5);
 
-        ctx.fillStyle = selR ? "#3b2f10" : (hovR ? "#2a3646" : "#1f2937");
-        ctx.strokeStyle = isPluggedR ? "#4ade80" : (selR ? "#fde047" : (hovR ? "#fbbf24" : "#64748b"));
-        ctx.lineWidth = selR || hovR ? 2.6 : 2;
-        ctx.beginPath(); ctx.arc(rj.x, rj.y, rad, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = "#06080a"; ctx.beginPath(); ctx.arc(rj.x, rj.y, rad * 0.48, 0, Math.PI * 2); ctx.fill();
-        ctx.font = `900 ${lblPx}px ui-monospace, Menlo, monospace`; ctx.fillStyle = mod.rightLabels[i].col; ctx.textAlign = "left";
-        ctx.fillText(mod.rightLabels[i].txt, rj.x + rad + 7, rj.y + 5.5);
+        drawJack(rj.x, rj.y, isPluggedR, selR, hovR);
+        ctx.font = "900 24px ui-monospace, Menlo, monospace"; ctx.fillStyle = mod.rightLabels[i].col; ctx.textAlign = "left";
+        ctx.fillText(mod.rightLabels[i].txt, rj.x + rad + 14, rj.y + 8.5);
       }
 
       const drawCable = (x1, y1, x2, y2, col) => {
-        const mx = (x1 + x2) * 0.5, my = Math.max(y1, y2) + 22;
-        ctx.strokeStyle = "rgba(0,0,0,0.55)"; ctx.lineWidth = 6.5; ctx.lineCap = "round";
-        ctx.beginPath(); ctx.moveTo(x1, y1 + 3); ctx.quadraticCurveTo(mx, my + 3, x2, y2 + 3); ctx.stroke();
-        ctx.strokeStyle = col; ctx.lineWidth = 4.5;
+        const mx = (x1 + x2) * 0.5, my = Math.max(y1, y2) + 32;
+        ctx.strokeStyle = "rgba(0,0,0,0.6)"; ctx.lineWidth = 10; ctx.lineCap = "round";
+        ctx.beginPath(); ctx.moveTo(x1, y1 + 5); ctx.quadraticCurveTo(mx, my + 5, x2, y2 + 5); ctx.stroke();
+        ctx.strokeStyle = col; ctx.lineWidth = 6.5;
         ctx.beginPath(); ctx.moveTo(x1, y1); ctx.quadraticCurveTo(mx, my, x2, y2); ctx.stroke();
-        ctx.fillStyle = "#d8b268";
-        ctx.beginPath(); ctx.arc(x1, y1, 4.5, 0, Math.PI * 2); ctx.arc(x2, y2, 4.5, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "rgba(255,255,255,0.35)"; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.moveTo(x1, y1 - 1.5); ctx.quadraticCurveTo(mx, my - 1.5, x2, y2 - 1.5); ctx.stroke();
+        ctx.fillStyle = "#e6be70"; ctx.strokeStyle = "#1e293b"; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(x1, y1, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.arc(x2, y2, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       };
 
       for (let i = 0; i < mod.count; i++) {
@@ -2823,94 +3157,90 @@
 
     function drawBreakerModule(mod, t) {
       drawModuleFrame(mod, t);
-      const { x, y, w } = mod.rect;
       const { rails } = getBreakerLayout(mod);
-      const sum = mod.levels[0] + mod.levels[1] + mod.levels[2];
       const valid = checkBreakerValid(mod);
       const hintSol = isHintMod(mod) ? G.activeHint.data : null;
       ctx.save();
 
-      ctx.fillStyle = mod.solved || valid ? "rgba(34,197,94,0.18)" : "rgba(245,158,11,0.22)";
-      ctx.strokeStyle = mod.solved || valid ? "rgba(74,222,128,0.68)" : "rgba(251,191,36,0.82)";
-      ctx.lineWidth = 1.4;
-      ctx.beginPath(); ctx.roundRect(x + 9, y + 37, w - 18, 24, 4); ctx.fill(); ctx.stroke();
-
-      const ruleShort = mod.ruleType === "desc" ? "A>B>C" : "ALL DIFF";
-      ctx.textAlign = "center";
-      ctx.fillStyle = mod.solved || valid ? "#86efac" : "#fef08a";
-      drawFitText(ctx, `LOAD ${sum}/${mod.targetSum}A • ${ruleShort}`, x + w * 0.5, y + 53.5, w - 26, 13.5, 10, 900);
-
-      if (mod.lockProg > 0.02 && !mod.solved) {
-        ctx.fillStyle = "#22c55e"; ctx.fillRect(x + 12, y + 62, (w - 24) * mod.lockProg, 3);
-      }
-
       rails.forEach((r, idx) => {
         const val = mod.levels[idx];
         const hov = G.hover.mod === mod && G.hover.kind === "rail" && G.hover.idx === idx;
-        ctx.fillStyle = "#080b0e"; ctx.strokeStyle = hov ? "#fbbf24" : "#334155"; ctx.lineWidth = 1.5;
-        ctx.beginPath(); ctx.roundRect(r.tx, r.top, r.trackW, r.trackH, 5); ctx.fill(); ctx.stroke();
 
+        // Deep studio fader slot
+        ctx.fillStyle = "#06090c"; ctx.strokeStyle = hov ? "#fbbf24" : "#334155"; ctx.lineWidth = 1.8;
+        ctx.beginPath(); ctx.roundRect(r.tx, r.top, r.trackW, r.trackH, 7); ctx.fill(); ctx.stroke();
+
+        // Etched graduation ticks 0..5
         for (let s = 0; s <= 5; s++) {
           const sy = r.bot - (s / 5) * r.trackH;
-          ctx.strokeStyle = "rgba(148,163,184,0.32)"; ctx.lineWidth = 1;
-          ctx.beginPath(); ctx.moveTo(r.tx + 3, sy); ctx.lineTo(r.tx + r.trackW - 3, sy); ctx.stroke();
+          ctx.strokeStyle = "rgba(148,163,184,0.38)"; ctx.lineWidth = 1.4;
+          ctx.beginPath(); ctx.moveTo(r.tx + 4, sy); ctx.lineTo(r.tx + r.trackW - 4, sy); ctx.stroke();
           if (idx === 0) {
-            ctx.font = "900 10px ui-monospace, Menlo, monospace"; ctx.fillStyle = "#cbd5e1"; ctx.textAlign = "right";
-            ctx.fillText(String(s), r.tx - 6, sy + 3.5);
+            ctx.font = "900 13px ui-monospace, Menlo, monospace"; ctx.fillStyle = "#cbd5e1"; ctx.textAlign = "right";
+            ctx.fillText(String(s), r.tx - 10, sy + 4.5);
           }
         }
 
-        // Hint target tick notch
         if (hintSol) {
           const hy = r.bot - (hintSol[idx] / 5) * r.trackH;
-          ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 3;
-          ctx.beginPath(); ctx.moveTo(r.tx - 4, hy); ctx.lineTo(r.tx + r.trackW + 4, hy); ctx.stroke();
+          ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 3.5;
+          ctx.beginPath(); ctx.moveTo(r.tx - 8, hy); ctx.lineTo(r.tx + r.trackW + 8, hy); ctx.stroke();
         }
 
+        // Glowing power bar inside track
         ctx.fillStyle = mod.solved || valid ? "#22c55e" : "#f59e0b";
-        ctx.fillRect(r.tx + r.trackW * 0.34, r.handleY, r.trackW * 0.32, Math.max(0, r.bot - r.handleY - 1));
+        ctx.fillRect(r.tx + r.trackW * 0.36, r.handleY, r.trackW * 0.28, Math.max(0, r.bot - r.handleY - 2));
 
-        const gw = r.trackW + 14, gh = 16;
-        ctx.fillStyle = mod.solved || valid ? "#4ade80" : (hov ? "#fde68a" : "#e5b864");
-        ctx.strokeStyle = "#0e1216"; ctx.lineWidth = 1.8;
-        ctx.beginPath(); ctx.roundRect(r.cx - gw * 0.5, r.handleY - gh * 0.5, gw, gh, 3); ctx.fill(); ctx.stroke();
+        // Heavy grooved machined brass fader cap
+        const gw = r.trackW + 22, gh = 26;
+        ctx.fillStyle = "rgba(0,0,0,0.68)";
+        ctx.beginPath(); ctx.roundRect(r.cx - gw * 0.5, r.handleY - gh * 0.5 + 4, gw, gh, 5); ctx.fill();
 
-        ctx.font = "900 12px ui-monospace, Menlo, monospace"; ctx.fillStyle = "#f8fafc"; ctx.textAlign = "center";
-        ctx.fillText(`${r.label}:${val}`, r.cx, r.bot + 16);
+        const fg = ctx.createLinearGradient(r.cx, r.handleY - gh * 0.5, r.cx, r.handleY + gh * 0.5);
+        fg.addColorStop(0, mod.solved || valid ? "#86efac" : (hov ? "#fef08a" : "#f5cf82"));
+        fg.addColorStop(0.5, mod.solved || valid ? "#22c55e" : "#c5933c");
+        fg.addColorStop(1, mod.solved || valid ? "#15803d" : "#78531b");
+        ctx.fillStyle = fg; ctx.strokeStyle = "#0b0f14"; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.roundRect(r.cx - gw * 0.5, r.handleY - gh * 0.5, gw, gh, 5); ctx.fill(); ctx.stroke();
+        // Tactile grip grooves
+        ctx.strokeStyle = "rgba(0,0,0,0.45)"; ctx.lineWidth = 1.6;
+        for (const dy of [-4, 0, 4]) {
+          ctx.beginPath(); ctx.moveTo(r.cx - gw * 0.34, r.handleY + dy); ctx.lineTo(r.cx + gw * 0.34, r.handleY + dy); ctx.stroke();
+        }
+
+        ctx.font = "900 16px ui-monospace, Menlo, monospace"; ctx.fillStyle = "#f8fafc"; ctx.textAlign = "center";
+        ctx.fillText(`${r.label}:${val}`, r.cx, r.bot + 26);
       });
       ctx.restore();
     }
 
     function drawMemoryModule(mod, t) {
       drawModuleFrame(mod, t);
-      const { lcdX, lcdY, lcdW, lcdH, btns } = getMemoryLayout(mod);
+      const { x, w } = mod.rect;
+      const { dotsY, btns } = getMemoryLayout(mod);
       const hintPos = isHintMod(mod) ? G.activeHint.data : -1;
       ctx.save();
-      ctx.fillStyle = mod.solved ? "#071f13" : "#0b1710";
-      ctx.strokeStyle = mod.solved ? "#4ade80" : "#fbbf24"; ctx.lineWidth = 1.7;
-      ctx.beginPath(); ctx.roundRect(lcdX, lcdY, lcdW, lcdH, 4); ctx.fill(); ctx.stroke();
 
-      ctx.fillStyle = mod.solved ? "#86efac" : "#fef08a"; ctx.textAlign = "center";
-      drawFitText(ctx, mod.solved ? "SEQUENCE VERIFIED" : mod.prompt, lcdX + lcdW * 0.5, lcdY + 23, lcdW - 14, 15.5, 11, 900);
-
+      // 3 raised glass dome stage LEDs
       for (let i = 0; i < 3; i++) {
-        const px = lcdX + lcdW * 0.5 + (i - 1) * 16, py = lcdY + lcdH + 8;
-        ctx.fillStyle = i < mod.stage || mod.solved ? "#22c55e" : "#1e293b";
-        ctx.beginPath(); ctx.arc(px, py, 3.6, 0, Math.PI * 2); ctx.fill();
+        const px = x + w * 0.5 + (i - 1) * 32;
+        drawDomeLED(px, dotsY, 6, "#22c55e", i < mod.stage || mod.solved);
       }
 
       btns.forEach((b) => {
         const hov = G.hover.mod === mod && G.hover.kind === "mem" && G.hover.idx === b.pos;
         const hinted = b.pos === hintPos;
-        ctx.fillStyle = hov ? "#263240" : "#1a222b";
-        ctx.strokeStyle = hinted ? "#38bdf8" : (mod.solved ? "#22c55e" : (hov ? "#fbbf24" : "#475569"));
-        ctx.lineWidth = hinted ? 2.4 : 1.4;
-        ctx.beginPath(); ctx.roundRect(b.x, b.y, b.w, b.h, 5); ctx.fill(); ctx.stroke();
-        ctx.font = `900 ${Math.min(22, b.w * 0.58)}px ui-monospace, Menlo, monospace`;
+        const dy = drawTactileKey(b.x, b.y, b.w, b.h - 6, {
+          topCol: hov ? "#334254" : "#242f3c",
+          botCol: "#141b23",
+          rimCol: hinted ? "#38bdf8" : (mod.solved ? "#4ade80" : (hov ? "#fbbf24" : "#475569")),
+          depth: 6, radius: 8, glow: hinted ? "#38bdf8" : ""
+        });
+        ctx.font = `900 ${Math.min(34, b.w * 0.56)}px ui-monospace, Menlo, monospace`;
         ctx.fillStyle = mod.solved ? "#4ade80" : (hinted ? "#7dd3fc" : "#f8fafc"); ctx.textAlign = "center";
-        ctx.fillText(String(b.label), b.x + b.w * 0.5, b.y + b.h * 0.62);
-        ctx.font = "900 11px ui-monospace, Menlo, monospace"; ctx.fillStyle = "#94a3b8";
-        ctx.fillText(`P${b.pos + 1}`, b.x + b.w * 0.5, b.y + b.h + 14);
+        ctx.fillText(String(b.label), b.x + b.w * 0.5, b.y + dy + (b.h - 6) * 0.62);
+        ctx.font = "900 14px ui-monospace, Menlo, monospace"; ctx.fillStyle = "#94a3b8";
+        ctx.fillText(`P${b.pos + 1}`, b.x + b.w * 0.5, b.y + b.h + 22);
       });
       ctx.restore();
     }
@@ -2920,44 +3250,66 @@
       const { bleedBtn, pumpBtn, gcx, gcy, gRad } = getValveLayout(mod);
       const hintDir = isHintMod(mod) ? G.activeHint.data : 0;
       ctx.save();
-      ctx.fillStyle = "#11161c"; ctx.beginPath(); ctx.arc(gcx, gcy, gRad, Math.PI * 0.85, Math.PI * 2.15); ctx.lineTo(gcx, gcy); ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = "#64748b"; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.arc(gcx, gcy, gRad, Math.PI * 0.85, Math.PI * 2.15); ctx.stroke();
+
+      // Heavy machined brass outer bezel + drop shadow
+      ctx.fillStyle = "rgba(0,0,0,0.68)";
+      ctx.beginPath(); ctx.arc(gcx, gcy + 5, gRad + 8, Math.PI * 0.82, Math.PI * 2.18); ctx.lineTo(gcx, gcy + 5); ctx.closePath(); ctx.fill();
+      const bg = ctx.createRadialGradient(gcx - gRad * 0.3, gcy - gRad * 0.3, 6, gcx, gcy, gRad + 8);
+      bg.addColorStop(0, "#d8b46c"); bg.addColorStop(0.75, "#7c5e28"); bg.addColorStop(1, "#382911");
+      ctx.fillStyle = bg;
+      ctx.beginPath(); ctx.arc(gcx, gcy, gRad + 7, Math.PI * 0.82, Math.PI * 2.18); ctx.lineTo(gcx, gcy); ctx.closePath(); ctx.fill();
+
+      // Dark gauge face
+      ctx.fillStyle = "#0b1016";
+      ctx.beginPath(); ctx.arc(gcx, gcy, gRad, Math.PI * 0.84, Math.PI * 2.16); ctx.lineTo(gcx, gcy); ctx.closePath(); ctx.fill();
 
       const valToAng = (v) => Math.PI * 0.88 + v * (Math.PI * 1.24);
-      ctx.strokeStyle = "rgba(239, 68, 68, 0.72)"; ctx.lineWidth = 8;
-      ctx.beginPath(); ctx.arc(gcx, gcy, gRad - 8, valToAng(0.84), valToAng(1.0)); ctx.stroke();
-      ctx.strokeStyle = "#22c55e"; ctx.shadowColor = "#22c55e"; ctx.shadowBlur = 10; ctx.lineWidth = 9;
-      ctx.beginPath(); ctx.arc(gcx, gcy, gRad - 8, valToAng(mod.bandMin), valToAng(mod.bandMax)); ctx.stroke(); ctx.shadowBlur = 0;
+      // Redline zone
+      ctx.strokeStyle = "rgba(239, 68, 68, 0.82)"; ctx.lineWidth = 12;
+      ctx.beginPath(); ctx.arc(gcx, gcy, gRad - 13, valToAng(0.84), valToAng(1.0)); ctx.stroke();
+      // Glowing green target band
+      ctx.strokeStyle = "#22c55e"; ctx.shadowColor = "#22c55e"; ctx.shadowBlur = 12; ctx.lineWidth = 13;
+      ctx.beginPath(); ctx.arc(gcx, gcy, gRad - 13, valToAng(mod.bandMin), valToAng(mod.bandMax)); ctx.stroke(); ctx.shadowBlur = 0;
+
+      // Graduated gauge tick marks
+      for (let i = 0; i <= 10; i++) {
+        const a = valToAng(i / 10);
+        ctx.strokeStyle = i >= 8 ? "#fca5a5" : "#94a3b8"; ctx.lineWidth = i % 2 === 0 ? 2 : 1.2;
+        ctx.beginPath();
+        ctx.moveTo(gcx + Math.cos(a) * (gRad - 22), gcy + Math.sin(a) * (gRad - 22));
+        ctx.lineTo(gcx + Math.cos(a) * (gRad - 6), gcy + Math.sin(a) * (gRad - 6));
+        ctx.stroke();
+      }
 
       if (mod.lockProg > 0.02 || mod.solved) {
-        ctx.strokeStyle = "#86efac"; ctx.lineWidth = 3.5;
-        ctx.beginPath(); ctx.arc(gcx, gcy, gRad * 0.42, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (mod.solved ? 1 : mod.lockProg)); ctx.stroke();
+        ctx.strokeStyle = "#86efac"; ctx.lineWidth = 5;
+        ctx.beginPath(); ctx.arc(gcx, gcy, gRad * 0.4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (mod.solved ? 1 : mod.lockProg)); ctx.stroke();
       }
 
       const jitter = mod.solved ? 0 : Math.sin(t * 36) * 0.012;
       const nAng = valToAng(Math.max(0, Math.min(1, mod.pressure + jitter)));
-      ctx.strokeStyle = "#f8fafc"; ctx.lineWidth = 2.8; ctx.lineCap = "round";
-      ctx.beginPath(); ctx.moveTo(gcx, gcy); ctx.lineTo(gcx + Math.cos(nAng) * (gRad - 11), gcy + Math.sin(nAng) * (gRad - 11)); ctx.stroke();
-      ctx.fillStyle = "#f59e0b"; ctx.beginPath(); ctx.arc(gcx, gcy, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "#f8fafc"; ctx.lineWidth = 4; ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(gcx, gcy); ctx.lineTo(gcx + Math.cos(nAng) * (gRad - 16), gcy + Math.sin(nAng) * (gRad - 16)); ctx.stroke();
+      ctx.fillStyle = "#e6be70"; ctx.beginPath(); ctx.arc(gcx, gcy, 8.5, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "#0b0f14"; ctx.lineWidth = 2; ctx.stroke();
 
       if (mod.stagesTotal > 1) {
-        ctx.font = "900 11px ui-monospace, Menlo, monospace"; ctx.fillStyle = "#cbd5e1"; ctx.textAlign = "center";
-        ctx.fillText(mod.solved ? "2/2" : `${mod.stage + 1}/${mod.stagesTotal}`, gcx, gcy + 18);
+        ctx.font = "900 13.5px ui-monospace, Menlo, monospace"; ctx.fillStyle = "#cbd5e1"; ctx.textAlign = "center";
+        ctx.fillText(mod.solved ? "STAGE 2/2" : `STAGE ${mod.stage + 1}/${mod.stagesTotal}`, gcx, gcy + 26);
       }
 
-      const drawBtn = (br, label, col1, col2, pressed, hov, hinted) => {
-        const dy = pressed ? 2 : 0;
-        const bg = ctx.createLinearGradient(br.x, br.y, br.x, br.y + br.h);
-        bg.addColorStop(0, mod.solved ? "#15803d" : col1);
-        bg.addColorStop(1, mod.solved ? "#14532d" : col2);
-        ctx.fillStyle = bg; ctx.strokeStyle = hinted ? "#38bdf8" : (hov ? "#ffffff" : "rgba(255,255,255,0.38)");
-        ctx.lineWidth = hinted || hov ? 2.2 : 1.3;
-        ctx.beginPath(); ctx.roundRect(br.x, br.y + dy, br.w, br.h, 4); ctx.fill(); ctx.stroke();
+      const drawPaddle = (br, label, col1, col2, pressed, hov, hinted) => {
+        const dy = drawTactileKey(br.x, br.y, br.w, br.h - 6, {
+          topCol: mod.solved ? "#22c55e" : col1,
+          botCol: mod.solved ? "#15803d" : col2,
+          rimCol: hinted ? "#38bdf8" : (hov ? "#ffffff" : "rgba(255,255,255,0.42)"),
+          depth: 6, radius: 8, pressed, glow: hinted ? "#38bdf8" : ""
+        });
         ctx.fillStyle = "#ffffff"; ctx.textAlign = "center";
-        drawFitText(ctx, label, br.x + br.w * 0.5, br.y + dy + br.h * 0.65, br.w - 10, 12.5, 9.5, 900);
+        drawFitText(ctx, label, br.x + br.w * 0.5, br.y + dy + (br.h - 6) * 0.64, br.w - 16, 16.5, 12, 900);
       };
-      drawBtn(bleedBtn, "BLEED -", "#dc2626", "#7f1d1d", mod.action === -1, G.hover.mod === mod && G.hover.idx === -1, hintDir === -1);
-      drawBtn(pumpBtn,  "PUMP +",  "#d97706", "#78350f", mod.action === 1,  G.hover.mod === mod && G.hover.idx === 1,  hintDir === 1);
+      drawPaddle(bleedBtn, "BLEED -", "#ef4444", "#991b1b", mod.action === -1, G.hover.mod === mod && G.hover.idx === -1, hintDir === -1);
+      drawPaddle(pumpBtn,  "PUMP +",  "#f59e0b", "#92400e", mod.action === 1,  G.hover.mod === mod && G.hover.idx === 1,  hintDir === 1);
       ctx.restore();
     }
 
@@ -2972,38 +3324,42 @@
       const lampOn = !mod.solved && curSeg && curSeg.on;
 
       ctx.save();
-      const lx = x + 28;
-      ctx.fillStyle = "#1e293b"; ctx.strokeStyle = "#475569"; ctx.lineWidth = 1.6;
-      ctx.beginPath(); ctx.arc(lx, lampY, 13, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = mod.solved ? "#22c55e" : (lampOn ? "#fde047" : "#271c08");
-      if (lampOn || mod.solved) { ctx.shadowColor = mod.solved ? "#22c55e" : "#f59e0b"; ctx.shadowBlur = 18; }
-      ctx.beginPath(); ctx.arc(lx, lampY, 8.5, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
+      // Heavy hooded brass signal beacon lamp
+      const lx = x + 44;
+      ctx.fillStyle = "rgba(0,0,0,0.65)"; ctx.beginPath(); ctx.arc(lx, lampY + 3, 21, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#334155"; ctx.strokeStyle = "#94a3b8"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(lx, lampY, 20, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = mod.solved ? "#22c55e" : (lampOn ? "#fef08a" : "#291d07");
+      if (lampOn || mod.solved) { ctx.shadowColor = mod.solved ? "#22c55e" : "#fbbf24"; ctx.shadowBlur = 24; }
+      ctx.beginPath(); ctx.arc(lx, lampY, 13.5, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
 
-      const barX = lx + 22, barW = w - (barX - x) - 12, barH = 16;
-      ctx.fillStyle = "#080d12"; ctx.strokeStyle = "#2b3642"; ctx.lineWidth = 1.2;
-      ctx.beginPath(); ctx.roundRect(barX, lampY - barH * 0.5, barW, barH, 3); ctx.fill(); ctx.stroke();
+      // Wide live timeline oscilloscope bar
+      const barX = lx + 32, barW = w - (barX - x) - 18, barH = 26;
+      ctx.fillStyle = "#060b10"; ctx.strokeStyle = "#334155"; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.roundRect(barX, lampY - barH * 0.5, barW, barH, 5); ctx.fill(); ctx.stroke();
 
       const px = barX + (phase / mod.loopDur) * barW;
       mod.timeline.forEach((s) => {
         if (!s.on) return;
-        const sx = barX + (s.start / mod.loopDur) * barW, sw = Math.max(3, (s.dur / mod.loopDur) * barW);
+        const sx = barX + (s.start / mod.loopDur) * barW, sw = Math.max(4, (s.dur / mod.loopDur) * barW);
         const active = phase >= s.start && phase < s.end;
-        ctx.fillStyle = mod.solved ? "#22c55e" : (active ? "#fde047" : "rgba(245, 158, 11, 0.36)");
-        ctx.fillRect(sx, lampY - 4, sw, 8);
+        ctx.fillStyle = mod.solved ? "#4ade80" : (active ? "#fef08a" : "rgba(245, 158, 11, 0.42)");
+        ctx.fillRect(sx, lampY - 6, sw, 12);
       });
       if (!mod.solved) {
-        ctx.strokeStyle = "#f8fafc"; ctx.lineWidth = 1.5;
+        ctx.strokeStyle = "#f8fafc"; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.moveTo(px, lampY - barH * 0.5); ctx.lineTo(px, lampY + barH * 0.5); ctx.stroke();
       }
 
-      ctx.fillStyle = "rgba(255,255,255,0.06)"; ctx.strokeStyle = "rgba(251,191,36,0.38)"; ctx.lineWidth = 1.2;
-      ctx.beginPath(); ctx.roundRect(x + 9, legendY - 13, w - 18, 26, 4); ctx.fill(); ctx.stroke();
-      const colW = (w - 18) / 4;
+      // Engraved Morse reference plaque
+      ctx.fillStyle = "rgba(255,255,255,0.06)"; ctx.strokeStyle = "rgba(251,191,36,0.48)"; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.roundRect(x + 16, legendY - 19, w - 32, 38, 6); ctx.fill(); ctx.stroke();
+      const colW = (w - 32) / 4;
       mod.legend.forEach((item, i) => {
         ctx.fillStyle = "#f8fafc"; ctx.textAlign = "center";
         drawFitText(
           ctx, `${item.ch}:${item.code.replace(/\./g, "•").replace(/-/g, "—")}`,
-          x + 9 + colW * (i + 0.5), legendY + 4.5, colW - 4, 13, 9.5, 900
+          x + 16 + colW * (i + 0.5), legendY + 6, colW - 6, 16.5, 11, 900
         );
       });
 
@@ -3011,13 +3367,15 @@
         const isWin = mod.solved && o.code === mod.target;
         const hov = G.hover.mod === mod && G.hover.kind === "morse" && G.hover.idx === i;
         const hinted = o.code === hintCode;
-        ctx.fillStyle = isWin ? "#15803d" : (hov ? "#24303e" : "#182028");
-        ctx.strokeStyle = hinted ? "#38bdf8" : (isWin ? "#4ade80" : (hov ? "#fbbf24" : "#3f4c59"));
-        ctx.lineWidth = hinted ? 2.4 : 1.3;
-        ctx.beginPath(); ctx.roundRect(o.x, o.y, o.w, o.h, 4); ctx.fill(); ctx.stroke();
-        ctx.font = `900 ${Math.min(17, o.h * 0.54)}px ui-monospace, Menlo, monospace`;
+        const dy = drawTactileKey(o.x, o.y, o.w, o.h - 5, {
+          topCol: isWin ? "#22c55e" : (hov ? "#2f3d4f" : "#222c38"),
+          botCol: isWin ? "#15803d" : "#131921",
+          rimCol: hinted ? "#38bdf8" : (isWin ? "#86efac" : (hov ? "#fbbf24" : "#475569")),
+          depth: 5, radius: 7, glow: hinted ? "#38bdf8" : ""
+        });
+        ctx.font = `900 ${Math.min(26, o.h * 0.48)}px ui-monospace, Menlo, monospace`;
         ctx.fillStyle = isWin ? "#ffffff" : (hinted ? "#7dd3fc" : "#fef08a"); ctx.textAlign = "center";
-        ctx.fillText(o.code, o.x + o.w * 0.5, o.y + o.h * 0.66);
+        ctx.fillText(o.code, o.x + o.w * 0.5, o.y + dy + (o.h - 5) * 0.64);
       });
       ctx.restore();
     }
@@ -3025,16 +3383,19 @@
     function drawChassisHeader(t) {
       const { x, y, w, headerH, specH } = G.chassis;
       const skin = getSkin();
-      const isNarrow = w < 460, sidePad = isNarrow ? 10 : 16;
+      const isNarrow = w < 460, sidePad = isNarrow ? 14 : 18;
       ctx.save();
+
+      // Cast-metal top instrument shroud
       const hg = ctx.createLinearGradient(x, y, x, y + headerH);
       hg.addColorStop(0, skin.headerTop); hg.addColorStop(1, skin.headerBot);
-      ctx.fillStyle = hg; ctx.beginPath(); ctx.roundRect(x + 2, y + 2, w - 4, headerH - 2, [8, 8, 0, 0]); ctx.fill();
+      ctx.fillStyle = hg; ctx.beginPath(); ctx.roundRect(x + 4, y + 4, w - 8, headerH - 4, [12, 12, 0, 0]); ctx.fill();
 
-      const clkW = isNarrow ? Math.min(118, w * 0.32) : Math.min(204, w * 0.31);
-      const clkH = headerH - 16, clkX = x + sidePad, clkY = y + 8;
-      ctx.fillStyle = "#050709"; ctx.strokeStyle = G.timeLeft < 10 ? "rgba(239, 68, 68, 0.85)" : "rgba(148, 163, 184, 0.32)";
-      ctx.lineWidth = 1.6; ctx.beginPath(); ctx.roundRect(clkX, clkY, clkW, clkH, 4); ctx.fill(); ctx.stroke();
+      // Recessed beveled smoked-glass 7-segment timer housing
+      const clkW = isNarrow ? Math.min(126, w * 0.34) : Math.min(196, w * 0.32);
+      const clkH = headerH - 18, clkX = x + sidePad, clkY = y + 9;
+      ctx.fillStyle = "#040608"; ctx.strokeStyle = G.timeLeft < 10 ? "rgba(239, 68, 68, 0.9)" : "rgba(148, 163, 184, 0.42)";
+      ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(clkX, clkY, clkW, clkH, 6); ctx.fill(); ctx.stroke();
 
       const secs = Math.max(0, G.timeLeft);
       const mm = String(Math.floor(secs / 60)).padStart(2, "0");
@@ -3042,50 +3403,114 @@
       const cs = String(Math.floor((secs % 1) * 100)).padStart(2, "0");
       draw7SegClock(ctx, `${mm}:${ss}.${cs}`, clkX + clkW * 0.5, clkY + clkH * 0.5, clkW, clkH, G.timeLeft < 10 ? "#ff3838" : skin.led);
 
+      // Glass glare streak on timer window
+      ctx.fillStyle = "rgba(255,255,255,0.055)";
+      ctx.beginPath(); ctx.roundRect(clkX + 2, clkY + 2, clkW - 4, clkH * 0.36, [4, 4, 0, 0]); ctx.fill();
+
+      // Center telemetry & raised glass-domed Strike Fuses
       const vr = G.ventBtnRect, midX = (clkX + clkW + vr.x) * 0.5;
       const midW = Math.max(60, (vr.x - (clkX + clkW)) - 12);
       ctx.fillStyle = skin.trim; ctx.textAlign = "center";
       drawFitText(
         ctx,
-        isNarrow ? `L0${G.levelNum} | ${G.score} | x${G.combo.toFixed(1)}` : `LEVEL 0${G.levelNum}  |  ${G.score}  |  x${G.combo.toFixed(1)}`,
-        midX, y + 22, midW, isNarrow ? 11 : 12.5, 9, 900
+        isNarrow ? `L0${G.levelNum} • ${G.score} • x${G.combo.toFixed(1)}` : `LVL 0${G.levelNum}  •  ${G.score}  •  x${G.combo.toFixed(1)}`,
+        midX, y + 25, midW, isNarrow ? 11.5 : 13, 9.5, 900
       );
 
-      const bulbGap = isNarrow ? 17 : 23, bulbR = isNarrow ? 5.2 : 6.8;
+      const bulbGap = isNarrow ? 20 : 26, bulbR = isNarrow ? 6 : 7.5;
       const startBX = midX - ((G.maxStrikes - 1) * bulbGap) / 2;
       for (let i = 0; i < G.maxStrikes; i++) {
-        const bx = startBX + i * bulbGap, by = y + headerH - 18, blown = i < G.strikes;
-        ctx.fillStyle = blown ? "#ef4444" : "#1a232e";
-        if (blown) { ctx.shadowColor = "#ef4444"; ctx.shadowBlur = 12; }
-        ctx.beginPath(); ctx.arc(bx, by, bulbR, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
-        ctx.strokeStyle = blown ? "#fca5a5" : "#475569"; ctx.lineWidth = 1.4; ctx.stroke();
+        const bx = startBX + i * bulbGap, by = y + headerH - 20, blown = i < G.strikes;
+        drawDomeLED(bx, by, bulbR, "#ef4444", blown);
         if (blown) {
-          ctx.strokeStyle = "#450a0a"; ctx.lineWidth = 1.5;
+          ctx.strokeStyle = "#450a0a"; ctx.lineWidth = 1.8;
           ctx.beginPath(); ctx.moveTo(bx - 3.5, by - 3.5); ctx.lineTo(bx + 3.5, by + 3.5); ctx.moveTo(bx + 3.5, by - 3.5); ctx.lineTo(bx - 3.5, by + 3.5); ctx.stroke();
         }
       }
 
+      // Guarded emergency VENT rocker switch
       const strobe = G.overheatActive && Math.sin(t * 22) > 0;
-      ctx.fillStyle = G.overheatActive ? (strobe ? "#dc2626" : "#7f1d1d") : "#131920";
-      ctx.strokeStyle = G.overheatActive ? "#fca5a5" : "rgba(148, 163, 184, 0.25)";
-      ctx.lineWidth = G.overheatActive ? 2.2 : 1.2;
-      ctx.beginPath(); ctx.roundRect(vr.x, vr.y, vr.w, vr.h, 5); ctx.fill(); ctx.stroke();
+      drawTactileKey(vr.x, vr.y, vr.w, vr.h - 3, {
+        topCol: G.overheatActive ? (strobe ? "#ef4444" : "#991b1b") : "#1c242e",
+        botCol: G.overheatActive ? "#7f1d1d" : "#10151c",
+        rimCol: G.overheatActive ? "#fca5a5" : "rgba(148,163,184,0.34)",
+        depth: 3, radius: 6, glow: G.overheatActive ? "#ef4444" : ""
+      });
       if (G.overheatActive) {
         const pct = Math.max(0, 1 - G.overheatTimer / G.overheatMax);
-        ctx.fillStyle = "rgba(255, 255, 255, 0.28)"; ctx.fillRect(vr.x + 2, vr.y + vr.h - 6, (vr.w - 4) * pct, 4);
+        ctx.fillStyle = "rgba(255, 255, 255, 0.35)"; ctx.fillRect(vr.x + 4, vr.y + vr.h - 9, (vr.w - 8) * pct, 4);
       }
       ctx.fillStyle = G.overheatActive ? "#ffffff" : "#94a3b8"; ctx.textAlign = "center";
-      drawFitText(ctx, G.overheatActive ? "VENT NOW!" : "TEMP OK", vr.x + vr.w * 0.5, vr.y + vr.h * 0.58, vr.w - 10, isNarrow ? 10.5 : 12.5, 9, 900);
+      drawFitText(ctx, G.overheatActive ? "VENT NOW!" : "TEMP OK", vr.x + vr.w * 0.5, vr.y + vr.h * 0.54, vr.w - 12, isNarrow ? 11 : 13, 9, 900);
 
-      const sy = y + headerH;
-      ctx.fillStyle = "#080c10"; ctx.fillRect(x + 2, sy, w - 4, specH);
-      ctx.fillStyle = skin.trim + "88";
-      ctx.fillRect(x + 2, sy, w - 4, 1.2); ctx.fillRect(x + 2, sy + specH - 1.2, w - 4, 1.2);
+      // RIVETED STAMPED-METAL SERIAL PLATE
+      const sy = y + headerH + 2, px = x + 14, pw = w - 28, ph = specH - 4;
+      const plateG = ctx.createLinearGradient(px, sy, px, sy + ph);
+      plateG.addColorStop(0, "#1d2229"); plateG.addColorStop(0.5, "#12161c"); plateG.addColorStop(1, "#0b0e12");
+      ctx.fillStyle = plateG;
+      ctx.strokeStyle = skin.trim + "99"; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.roundRect(px, sy, pw, ph, 5); ctx.fill(); ctx.stroke();
+
+      // Tiny corner rivets on the stamped serial plate
+      [px + 8, px + pw - 8].forEach((rx) => {
+        ctx.fillStyle = "#64748b"; ctx.beginPath(); ctx.arc(rx, sy + ph * 0.5, 2.6, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#090c10"; ctx.beginPath(); ctx.arc(rx + 0.6, sy + ph * 0.5 + 0.6, 1.1, 0, Math.PI * 2); ctx.fill();
+      });
+
       ctx.fillStyle = "#fef08a"; ctx.textAlign = "center";
       const specText = isNarrow
-        ? `SN: ${G.spec.sn} (${G.spec.snEven ? "EVEN" : "ODD"}) | BAT: ${G.spec.bat} | IND: ${G.spec.ind} | ⚡+${G.voltsEarned}`
-        : `SN: ${G.spec.sn} (${G.spec.snEven ? "EVEN" : "ODD"})   |   BAT: ${G.spec.bat}   |   IND: ${G.spec.ind}   |   ⚡ +${G.voltsEarned}`;
-      drawFitText(ctx, specText, x + w * 0.5, sy + 18.5, w - 18, 13.5, 10, 900);
+        ? `SN: ${G.spec.sn} (${G.spec.snEven ? "EVEN" : "ODD"}) • BAT: ${G.spec.bat} • IND: ${G.spec.ind} • ⚡+${G.voltsEarned}`
+        : `SN: ${G.spec.sn} (${G.spec.snEven ? "EVEN" : "ODD"})   •   BAT: ${G.spec.bat}   •   IND: ${G.spec.ind}   •   ⚡ +${G.voltsEarned}`;
+      drawFitText(ctx, specText, px + pw * 0.5, sy + ph * 0.68, pw - 28, 14.5, 10.5, 900);
+      ctx.restore();
+    }
+
+    function drawChannelDeck(t) {
+      const { x, y, w, h, deckH } = G.chassis;
+      const skin = getSkin();
+      const deckY = y + h - deckH;
+      ctx.save();
+
+      // Recessed rubberized channel deck trough (cleanly clear of corner hex bolts)
+      ctx.fillStyle = "#080b0f";
+      ctx.strokeStyle = "rgba(148,163,184,0.22)"; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.roundRect(x + 12, deckY - 2, w - 24, deckH - 12, 8); ctx.fill(); ctx.stroke();
+
+      G.tabRects.forEach((tr) => {
+        const mod = tr.mod;
+        const active = tr.idx === G.activeTab;
+        const hov = G.hover.kind === "tab" && G.hover.idx === tr.idx;
+        const shortName = SHORT_TITLES[mod.title] || mod.title;
+
+        const dy = drawTactileKey(tr.x, tr.y, tr.w, tr.h - 4, {
+          topCol: active ? "#2d3846" : (mod.solved ? "#122b1e" : (hov ? "#242e3b" : "#182029")),
+          botCol: active ? "#1b232e" : (mod.solved ? "#0b1c13" : "#0e131a"),
+          rimCol: active ? skin.trim : (mod.solved ? "#4ade80" : (hov ? "#94a3b8" : "#334155")),
+          depth: 4, radius: 6, pressed: active,
+          glow: active ? skin.trim : ""
+        });
+
+        // Dome LED in upper-left of channel button
+        const ledCol = mod.solved ? "#22c55e" : (mod.errFlash > 0.1 ? "#ef4444" : (active ? "#fbbf24" : "#334155"));
+        drawDomeLED(tr.x + 13, tr.y + dy + 13, 3.8, ledCol, mod.solved || active || mod.errFlash > 0.1);
+
+        // Channel number in upper-right
+        ctx.font = "900 10px ui-monospace, Menlo, monospace";
+        ctx.fillStyle = active ? skin.trim : (mod.solved ? "#4ade80" : "#64748b");
+        ctx.textAlign = "right";
+        ctx.fillText(mod.solved ? "OK ✓" : `0${tr.idx + 1}`, tr.x + tr.w - 8, tr.y + dy + 16);
+
+        // Module name across lower half of button
+        ctx.fillStyle = active ? "#ffffff" : (mod.solved ? "#86efac" : "#cbd5e1");
+        ctx.textAlign = "center";
+        drawFitText(ctx, shortName, tr.x + tr.w * 0.5, tr.y + dy + tr.h - 15, tr.w - 12, 13, 9.5, 900);
+
+        // Active glowing underside bar
+        if (active) {
+          ctx.fillStyle = skin.trim;
+          ctx.fillRect(tr.x + 10, tr.y + dy + tr.h - 7, tr.w - 20, 2.5);
+        }
+      });
       ctx.restore();
     }
 
@@ -3249,6 +3674,8 @@
             if (checkBreakerValid(mod)) { mod.lockProg = Math.min(1, mod.lockProg + dt / 0.5); if (mod.lockProg >= 1) markModuleSolved(mod); }
             else mod.lockProg = Math.max(0, mod.lockProg - dt * 2.5);
           } else if (mod.type === "valve") {
+            // Only climb pressure when the player is actively viewing the PRESSURE bay!
+            if (mod !== getActiveMod()) return;
             if (mod.action === -1) {
               mod.grace = 0; mod.pressure = Math.max(0.03, mod.pressure - mod.controlRate * dt);
               if (Math.random() < 0.45) { const vl = getValveLayout(mod); spawnSteam(vl.bleedBtn.x + vl.bleedBtn.w * 0.5, vl.bleedBtn.y, 1); }
@@ -3274,8 +3701,18 @@
             } else mod.lockProg = Math.max(0, mod.lockProg - dt * 1.4);
           }
         });
+
+        // Smooth auto-advance to next unsolved module after clearing the current bay!
+        if (G.autoSwitchTimer > 0) {
+          G.autoSwitchTimer -= dt;
+          if (G.autoSwitchTimer <= 0) {
+            const nextIdx = G.modules.findIndex((m) => !m.solved);
+            if (nextIdx >= 0 && nextIdx !== G.activeTab) selectModuleTab(nextIdx, false);
+          }
+        }
       }
 
+      if (G.tabSlide > 0.004) G.tabSlide *= Math.pow(0.00025, dt); else G.tabSlide = 0;
       if (G.shake > 0.1) G.shake *= Math.pow(0.02, dt); else G.shake = 0;
       if (G.flashAlpha > 0.01) G.flashAlpha = Math.max(0, G.flashAlpha - dt * 1.7);
       if (G.chassisSweep > 0) G.chassisSweep = Math.max(0, G.chassisSweep - dt * 1.2);
@@ -3286,48 +3723,95 @@
       for (let i = G.popups.length - 1; i >= 0; i--) { const p = G.popups[i]; p.y -= 32 * dt; p.life -= dt; if (p.life <= 0) G.popups.splice(i, 1); }
       for (let i = G.pointer.trail.length - 1; i >= 0; i--) { G.pointer.trail[i].life -= dt * 6; if (G.pointer.trail[i].life <= 0) G.pointer.trail.splice(i, 1); }
 
-      /* ---------------- RENDER WORKBENCH ---------------- */
+      /* ---------------- RENDER WORKBENCH & PHYSICAL HANDHELD RIG ---------------- */
       const skin = getSkin();
       rebuildSteelTexture(skin);
       ctx.save(); ctx.scale(DPR, DPR);
       const urgentRim = G.mode === "PLAYING" && (G.overheatActive || G.timeLeft < 10);
-      const bgGrad = ctx.createRadialGradient(W * 0.5, H * 0.18, 30, W * 0.5, H * 0.5, Math.max(W, H) * 0.78);
-      bgGrad.addColorStop(0, urgentRim ? "#2b1010" : "#1c1914");
-      bgGrad.addColorStop(0.55, "#0c0f12"); bgGrad.addColorStop(1, "#050709");
+      const bgGrad = ctx.createRadialGradient(W * 0.5, H * 0.16, 30, W * 0.5, H * 0.5, Math.max(W, H) * 0.78);
+      bgGrad.addColorStop(0, urgentRim ? "#2d1010" : "#1f1b15");
+      bgGrad.addColorStop(0.55, "#0c0f13"); bgGrad.addColorStop(1, "#040608");
       ctx.fillStyle = bgGrad; ctx.fillRect(0, 0, W, H);
+
+      // Subtle dark anti-static workbench mat grid lines
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.04)"; ctx.lineWidth = 1;
+      for (let gx = 0; gx < W; gx += 40) { ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, H); ctx.stroke(); }
+      for (let gy = 0; gy < H; gy += 40) { ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke(); }
+
       if (G.shake > 0) ctx.translate((Math.random() - 0.5) * G.shake, (Math.random() - 0.5) * G.shake);
 
       const { x, y, w, h } = G.chassis;
       ctx.save();
-      ctx.fillStyle = "rgba(0,0,0,0.7)"; ctx.beginPath(); ctx.roundRect(x + 6, y + 12, w, h, 10); ctx.fill();
+
+      // Heavy multi-layer tabletop drop shadow beneath physical handheld rig
+      ctx.fillStyle = "rgba(0,0,0,0.82)";
+      ctx.beginPath(); ctx.roundRect(x - 3, y + 14, w + 6, h + 4, 20); ctx.fill();
+
+      // Ribbed rubber side bumper grips on left & right flanks
+      ctx.fillStyle = "#0b0e12";
+      ctx.beginPath(); ctx.roundRect(x - 5, y + 74, 8, h - 148, 4); ctx.fill();
+      ctx.beginPath(); ctx.roundRect(x + w - 3, y + 74, 8, h - 148, 4); ctx.fill();
+      ctx.strokeStyle = "rgba(255,255,255,0.1)"; ctx.lineWidth = 1.5;
+      for (let gy = y + 86; gy < y + h - 84; gy += 11) {
+        ctx.beginPath(); ctx.moveTo(x - 4, gy); ctx.lineTo(x + 1, gy); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(x + w - 1, gy); ctx.lineTo(x + w + 4, gy); ctx.stroke();
+      }
+
+      // Outer 3D beveled cast-metal housing wall
+      const outerG = ctx.createLinearGradient(x, y, x, y + h);
+      outerG.addColorStop(0, "#3a4552"); outerG.addColorStop(0.18, "#1d242d"); outerG.addColorStop(1, "#0a0d12");
+      ctx.fillStyle = outerG;
+      ctx.beginPath(); ctx.roundRect(x - 2, y - 2, w + 4, h + 4, 17); ctx.fill();
+
+      // Brushed metal skin faceplate
       const pat = ctx.createPattern(steelCanvas, "repeat");
-      ctx.fillStyle = pat || skin.chassisBase; ctx.beginPath(); ctx.roundRect(x, y, w, h, 10); ctx.fill();
-      ctx.strokeStyle = urgentRim && Math.sin(t * 14) > 0 ? "rgba(239, 68, 68, 0.88)" : skin.trim + "88";
-      ctx.lineWidth = 2.2; ctx.stroke();
-      drawScrew(x + 11, y + 11); drawScrew(x + w - 11, y + 11); drawScrew(x + 11, y + h - 11); drawScrew(x + w - 11, y + h - 11);
+      ctx.fillStyle = pat || skin.chassisBase;
+      ctx.beginPath(); ctx.roundRect(x + 2, y + 2, w - 4, h - 4, 14); ctx.fill();
+
+      // Specular top chamfer rim + urgent alarm trim
+      ctx.strokeStyle = urgentRim && Math.sin(t * 14) > 0 ? "rgba(239, 68, 68, 0.95)" : skin.trim + "99";
+      ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.roundRect(x + 1, y + 1, w - 2, h - 2, 15); ctx.stroke();
+
+      // 4 machined hex socket corner bolts
+      drawScrew(x + 11, y + 11, 5); drawScrew(x + w - 11, y + 11, 5);
+      drawScrew(x + 11, y + h - 11, 5); drawScrew(x + w - 11, y + h - 11, 5);
       ctx.restore();
 
       drawChassisHeader(t);
-      G.modules.forEach((mod) => {
-        if (mod.type === "wires") drawWireModule(mod, t);
-        else if (mod.type === "gridlock") drawGridlockModule(mod, t);
-        else if (mod.type === "keypad") drawKeypadModule(mod, t);
-        else if (mod.type === "switches") drawSwitchModule(mod, t);
-        else if (mod.type === "dial") drawDialModule(mod, t);
-        else if (mod.type === "patchbay") drawPatchbayModule(mod, t);
-        else if (mod.type === "breaker") drawBreakerModule(mod, t);
-        else if (mod.type === "memory") drawMemoryModule(mod, t);
-        else if (mod.type === "valve") drawValveModule(mod, t);
-        else if (mod.type === "morse") drawMorseModule(mod, t);
-      });
+
+      // Clip to recessed hardware bay and render ONE BIG active module with smooth slide transition!
+      const activeMod = getActiveMod();
+      if (activeMod) {
+        const br = G.bayRect;
+        ctx.save();
+        ctx.beginPath(); ctx.roundRect(br.x - 2, br.y - 2, br.w + 4, br.h + 4, 10); ctx.clip();
+        if (G.tabSlide > 0.005) {
+          ctx.translate(G.tabSlideDir * G.tabSlide * (br.w * 0.42), 0);
+        }
+        if (activeMod.type === "wires") drawWireModule(activeMod, t);
+        else if (activeMod.type === "gridlock") drawGridlockModule(activeMod, t);
+        else if (activeMod.type === "keypad") drawKeypadModule(activeMod, t);
+        else if (activeMod.type === "switches") drawSwitchModule(activeMod, t);
+        else if (activeMod.type === "dial") drawDialModule(activeMod, t);
+        else if (activeMod.type === "patchbay") drawPatchbayModule(activeMod, t);
+        else if (activeMod.type === "breaker") drawBreakerModule(activeMod, t);
+        else if (activeMod.type === "memory") drawMemoryModule(activeMod, t);
+        else if (activeMod.type === "valve") drawValveModule(activeMod, t);
+        else if (activeMod.type === "morse") drawMorseModule(activeMod, t);
+        ctx.restore();
+      }
+
+      // Physical bottom channel switcher deck
+      drawChannelDeck(t);
 
       // Diagonal metallic sheen sweep on newly cleared modules!
       G.glints.forEach((gl) => {
         const r = gl.rect;
         ctx.save();
-        ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 6); ctx.clip();
+        ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 9); ctx.clip();
         const gx = r.x - r.w * 0.4 + gl.prog * (r.w * 1.6);
-        const grad = ctx.createLinearGradient(gx, r.y, gx + 70, r.y + r.h);
+        const grad = ctx.createLinearGradient(gx, r.y, gx + 90, r.y + r.h);
         grad.addColorStop(0, "rgba(134, 239, 172, 0)");
         grad.addColorStop(0.5, "rgba(134, 239, 172, 0.36)");
         grad.addColorStop(1, "rgba(134, 239, 172, 0)");
@@ -3338,7 +3822,7 @@
       // Full-chassis emerald surge sweep on Level Clear!
       if (G.chassisSweep > 0.01) {
         ctx.save();
-        ctx.beginPath(); ctx.roundRect(x, y, w, h, 10); ctx.clip();
+        ctx.beginPath(); ctx.roundRect(x, y, w, h, 15); ctx.clip();
         const sy = y + (1 - G.chassisSweep) * h;
         const sg = ctx.createLinearGradient(x, sy - 60, x, sy + 60);
         sg.addColorStop(0, "rgba(74, 222, 128, 0)");
@@ -3581,9 +4065,11 @@
 
     window.addEventListener("keydown", (e) => {
       if (G.mode !== "PLAYING" || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === "ArrowLeft" || e.key === "[") { e.preventDefault(); selectModuleTab(G.activeTab - 1); return; }
+      if (e.key === "ArrowRight" || e.key === "]") { e.preventDefault(); selectModuleTab(G.activeTab + 1); return; }
       if (e.key >= "1" && e.key <= "9") {
-        const mod = G.modules.find((m) => m.type === "keypad" && !m.solved);
-        if (!mod) return;
+        const mod = getActiveMod();
+        if (!mod || mod.type !== "keypad" || mod.solved) return;
         const digit = Number(e.key);
         const kl = getKeypadLayout(mod);
         const k = kl.keys[digit - 1];
